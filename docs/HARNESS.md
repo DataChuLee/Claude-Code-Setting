@@ -504,3 +504,7 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 - 대가 (수치): 크기 가산은 최대 +22라 크기만으로는 HIGH(70)가 되지 않는다. 일반 src 큰 PR = 32+12+10 = 54 MEDIUM → 사람이 Ready를 누르면 리뷰 🔴 없음 + CI 통과로 자동 머지된다. 문서만 큰 PR = 30 MEDIUM. patch가 생략된 파일이 있으면 +24로 HIGH(78). 즉 크기 때문에 사람이 머지하게 되는 경우는 사실상 없고, 큰 PR을 볼지는 Ready를 누르는 사람이 정한다
 - 같이 정리: ci의 `pull-requests: read`는 지운 단계만 썼으므로 뺐다 (최소 권한)
 
+### 실패와 해결 (PR #26 `ci / check` 실패) — 2026-12-14
+7. **로컬 "actionlint clean"이 ci에서 실패**: agent-fix의 draft 되돌리기 단계에서 shellcheck SC2016이 나왔다. GraphQL 쿼리 `'mutation($id: ID!) …'`의 `$id`는 셸 변수가 아니라 GraphQL 변수라 작은따옴표가 의도다(오탐). 로컬 컨테이너에는 shellcheck가 없어서 actionlint가 그 검사를 조용히 건너뛰었고, 그 결과를 통과로 보고했다
+- 해결: `gh api graphql` 줄 바로 위에 이유를 단 `# shellcheck disable=SC2016`. 지시문은 바로 뒤 명령(복합 명령이면 그 블록)에만 걸린다. 스크립트 첫 줄에 두었을 때는 `info=$(...)`에 걸려 효과가 없었다(실제로 한 번 실패)
+- 환류: Phase 4 후속의 한계("러너에 shellcheck가 빠지면…")와 같은 원인의 2회째 → `test_actionlint_with_shellcheck_passes_locally`로 강제. 로컬에 actionlint가 있으면 shellcheck가 있어야 하고 실제로 돌려 0건이어야 한다. 응답 종료 게이트(pytest)가 ci와 같은 결과를 먼저 본다. 수정 전 빨간불 2가지 확인(SC2016 재현, shellcheck 없는 PATH)

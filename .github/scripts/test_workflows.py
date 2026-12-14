@@ -6,6 +6,8 @@
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -278,3 +280,26 @@ def test_ci_has_no_hard_pr_size_limit() -> None:
     assert "MAX_CHANGED_LINES" not in text
     steps = _doc("ci.yml")["jobs"]["check"]["steps"]
     assert not any("PR 크기" in str(s.get("name", "")) for s in steps)
+
+
+def test_actionlint_with_shellcheck_passes_locally() -> None:
+    """actionlint는 shellcheck가 없으면 그 검사만 조용히 건너뛴다 (LEARNING: 부분 검사를 통과로 보고).
+
+    로컬에 actionlint가 있으면 shellcheck까지 갖춘 상태로 돌려, ci와 같은 결과를 응답 종료 게이트에서 본다.
+    """
+    actionlint = shutil.which("actionlint")
+    if actionlint is None:
+        pytest.skip("actionlint 없음 — ci가 검사한다")
+    assert shutil.which("shellcheck"), (
+        "actionlint는 있는데 shellcheck가 없다: 이대로면 셸 검사가 빠진 '통과'가 된다. "
+        "`pip install shellcheck-py`로 설치할 것"
+    )
+    result = subprocess.run(
+        [actionlint, "-no-color"],
+        cwd=WORKFLOWS.parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,  # 응답 종료 게이트 안에서 돈다 — 멈추면 실패로 드러나게
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
