@@ -165,3 +165,108 @@ def test_spec_outcome_check_runs_format_check_copy() -> None:
     steps = doc["jobs"]["spec"]["steps"]
     check = next(s for s in steps if str(s.get("name", "")).startswith("결과 확인"))
     assert '"$RUNNER_TEMP/spec_format.py"' in str(check.get("run", ""))
+
+
+# --- Phase 6: 자동 머지 (pr-review-lite 방식). 머지는 기계 판정만, PR head 코드는 실행하지 않는다 ---
+
+
+def _doc(name: str) -> dict:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def test_auto_merge_runs_only_base_branch_code() -> None:
+    doc = _doc("auto-merge.yml")
+    assert doc.get("permissions") == {}, "워크플로 기본 권한은 비워 둔다"
+    (job,) = doc["jobs"].values()
+    checkouts = [s for s in job["steps"] if "checkout" in str(s.get("uses", ""))]
+    assert checkouts, "판정 스크립트를 받을 checkout이 없다"
+    for s in checkouts:
+        w = s.get("with", {})
+        assert "ref" not in w, (
+            "PR head를 checkout하지 않는다 (workflow_run은 기본 브랜치)"
+        )
+        assert w.get("persist-credentials") is False
+
+
+def test_auto_merge_merges_only_through_merge_gate() -> None:
+    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
+    assert "merge_gate.py gate" in text
+    # 머지 호출은 merge_gate 안에만 (워크플로에 직접 머지 명령을 두지 않는다)
+    assert not re.search(r"gh pr merge|/merge\b|enablePullRequestAutoMerge", text)
+    job = next(iter(_doc("auto-merge.yml")["jobs"].values()))
+    assert "workflow_run.conclusion == 'success'" in job["if"]
+    assert "head_repository.full_name == github.repository" in job["if"]
+
+
+def test_contents_write_only_in_auto_merge_job_not_review_or_ci() -> None:
+    # 머지 권한은 auto-merge job에만. 에이전트가 도는 claude-review와 ci는 넓히지 않는다
+    (job,) = _doc("auto-merge.yml")["jobs"].values()
+    assert job["permissions"]["contents"] == "write"
+    for name in ("claude-review.yml", "ci.yml"):
+        doc = _doc(name)
+        perms = [doc.get("permissions") or {}] + [
+            j.get("permissions") or {} for j in doc["jobs"].values()
+        ]
+        assert all(p.get("contents") != "write" for p in perms), name
+
+
+def test_auto_merge_requires_ci_check() -> None:
+    # 필수 체크가 없으면 통과로 보지 않는다 (리뷰 🔴 2)
+    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
+    assert "--require check" in text
+    assert "check" in _doc("ci.yml")["jobs"]
+
+
+def test_agent_fix_turns_pr_back_to_draft_before_agent() -> None:
+    # Ready는 사람이 본 커밋에 대한 승인 → 에이전트 수정분이 그대로 자동 머지되지 않게 (Phase 6 발견 3)
+    steps = _doc("agent-fix.yml")["jobs"]["fix"]["steps"]
+    agent = next(
+        i
+        for i, s in enumerate(steps)
+        if str(s.get("uses", "")).startswith("anthropics/claude-code-action")
+    )
+    assert any(
+        "convertPullRequestToDraft" in str(s.get("run", "")) for s in steps[:agent]
+    )
+
+
+def test_review_uses_base_review_md_and_fresh_signal() -> None:
+    steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
+    agent = next(
+        i
+        for i, s in enumerate(steps)
+        if str(s.get("uses", "")).startswith("anthropics/claude-code-action")
+    )
+    before = " ".join(str(s.get("run", "")) for s in steps[:agent])
+    # PR이 고친 REVIEW.md로 그 PR을 리뷰하지 않는다 (발견 2)
+    assert 'git show "origin/$BASE:REVIEW.md"' in before
+    # PR이 미리 넣어 둔 신호 파일을 쓰지 않는다
+    assert "rm -f review-signal.json" in before
+    after = steps[agent + 1 :]
+    validate = [s for s in after if 'merge_gate.py" validate' in str(s.get("run", ""))]
+    assert validate, "에이전트 뒤에 신호 검증 단계가 없다"
+    upload = [s for s in after if "upload-artifact" in str(s.get("uses", ""))]
+    assert upload and "steps.signal.outcome == 'success'" in str(upload[0].get("if"))
+
+
+def _piped_steps(name: str) -> list:
+    return [
+        s
+        for job in _doc(name)["jobs"].values()
+        for s in job.get("steps", [])
+        if "|" in str(s.get("run", "")).replace("||", "")
+    ]
+
+
+@pytest.mark.parametrize("name", ["auto-merge.yml"])
+def test_piped_steps_fail_on_any_command(name: str) -> None:
+    # shell을 지정하지 않으면 기본 셸은 `bash -e`(pipefail 없음) → `merge_gate | tee`가 실패해도 성공으로 끝나
+    # 실패 알림이 돌지 않는다 (Phase 6 리뷰 2차 🔴). `shell: bash`면 `-eo pipefail`
+    for s in _piped_steps(name):
+        assert s.get("shell") == "bash", f"{name}: {s.get('name')}에 shell: bash가 없다"
+
+
+def test_review_risk_step_fails_on_api_error() -> None:
+    steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
+    risk = next(s for s in steps if s.get("id") == "risk")
+    assert risk.get("shell") == "bash"

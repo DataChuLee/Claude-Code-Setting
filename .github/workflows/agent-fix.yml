@@ -48,6 +48,15 @@ jobs:
           round=$((done_rounds + 1))
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$ROUND_MARK 수정 라운드 $round/$MAX_ROUNDS 시작"
           echo "head=$head" >> "$GITHUB_OUTPUT"
+      - name: draft로 되돌리기 — 에이전트 수정분은 사람이 다시 Ready를 눌러야 자동 머지 대상 (Phase 6)
+        # Ready는 사람이 본 커밋에 대한 승인이다. 그 뒤 에이전트가 push한 커밋이 auto-merge로 넘어가지 않게
+        run: |
+          info=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json id,isDraft)
+          if [ "$(echo "$info" | jq -r .isDraft)" != "true" ]; then
+            gh api graphql -f query='mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id}) { pullRequest { isDraft } } }' \
+              -f id="$(echo "$info" | jq -r .id)" --jq .data.convertPullRequestToDraft.pullRequest.isDraft | grep -qx true
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "↩️ 에이전트 수정을 시작해 draft로 되돌렸습니다. 수정 내용을 확인한 뒤 Ready를 누르면 자동 머지 대상이 됩니다"
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           ref: ${{ steps.guard.outputs.head }}
