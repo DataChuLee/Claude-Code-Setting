@@ -270,3 +270,11 @@ def test_review_risk_step_fails_on_api_error() -> None:
     steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
     risk = next(s for s in steps if s.get("id") == "risk")
     assert risk.get("shell") == "bash"
+
+
+def test_ci_has_no_hard_pr_size_limit() -> None:
+    # Phase 6 사용자 결정: PR 크기 하드 상한(500줄)을 없앴다. 크기는 risk_score가 점수로 반영한다
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "MAX_CHANGED_LINES" not in text
+    steps = _doc("ci.yml")["jobs"]["check"]["steps"]
+    assert not any("PR 크기" in str(s.get("name", "")) for s in steps)

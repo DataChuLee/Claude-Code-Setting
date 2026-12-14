@@ -221,7 +221,7 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 ### 만든 것
 | 워크플로 | 트리거 | 하는 일 | 권한 |
 |---|---|---|---|
-| `ci.yml` | `pull_request`, `workflow_call(pr)` | pytest·ruff·format·mypy, PR 500줄 상한 | contents·PR 읽기 |
+| `ci.yml` | `pull_request`, `workflow_call(pr)` | pytest·ruff·format·mypy, PR 500줄 상한(Phase 6에서 제거) | contents·PR 읽기 (Phase 6: contents 읽기만) |
 | `agent-spec.yml` | 소유자가 `agent:spec` 라벨 | SPEC 초안을 이슈 댓글로 (표식 `<!-- agent-spec -->`) | issues 쓰기 |
 | `agent-build.yml` | 소유자가 `agent:build` 라벨 | tdd → 게이트 → reviewer → commit → ship, 그다음 ci·review 호출 | contents·PR·issues 쓰기 |
 | `claude-review.yml` | `pull_request`(소유자·같은 저장소), `workflow_call(pr)` | 리뷰 댓글 하나 (`<!-- claude-review -->`) | contents 읽기, PR 댓글 |
@@ -486,7 +486,7 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 - LEARNING: "파이프 뒤 실패가 사라짐"은 1회 발생. 새 패턴으로 기록하고, 이번에 구조 테스트까지 걸었다
 
 ### 알려진 한계
-- **PR 크기**: 이번 변경은 ci의 PR 크기 규칙(500줄)으로 약 1000줄이라 한 PR로 올리면 `check`가 실패한다. 쪼갤지는 사용자 결정
+- ~~PR 크기~~: 해소. 아래 "PR 크기 상한 제거" 참고
 - `risk_score`의 문서·테스트 판정은 원본 그대로 경로 조각으로 본다. `src/app/spec_runner.py`, `src/auth/test_utils.py`도 LOW다(민감 경로 판정도 건너뜀)
 - 판정 줄 `✅ 승인 불가`는 gate.py와 같이 승인으로 읽힌다(두 곳 규칙 일치를 택함)
 - 의도 신호는 리뷰 시점의 PR 본문으로 판단한다. 이후 본문만 바꾸면(`edited`) 다시 리뷰하지 않는다
@@ -495,3 +495,12 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 - 신호의 내용(의도·설계·테스트 등급)은 모델의 판단이다. 프롬프트 주입된 diff가 모델을 속여 전부 🟢를 받게 할 수 있다. 막는 것은 위험 점수(하네스 경로 HIGH)와 사람의 Ready 클릭뿐이다
 - `GITHUB_TOKEN` 머지는 Ruleset의 승인 필수 설정에 막힌다(저장소 설정은 사용자 몫). 그 머지는 main의 push 워크플로를 시작하지 않는다
 - reviewer의 순서·신호 표는 문장(지침)이다. 로컬 gate는 판정 줄만 강제한다
+
+### PR 크기 상한 제거 — 2026-12-14 (사용자 결정)
+- Phase 6 변경이 약 1000줄이라 ci의 "PR 크기"(500줄)에 걸렸다. PLAN Phase 4의 요구 "PR 크기 제한"을 하네스가 500줄 하드 실패로 구현한 것이다. 사용자 결정으로 하드 상한을 없앴다
+- 이유: GitHub 저장소 설정에는 없는 규칙이다. Phase 6부터 "사람이 얼마나 볼지"는 위험 등급이 정한다. `risk_score.py`가 200줄 초과 +12, 10파일 초과 +10을 이미 더한다 → 큰 PR은 실패 대신 점수로 반영
+- 삭제: ci.yml의 단계와 `MAX_CHANGED_LINES`, agent-build 프롬프트·ship 스킬의 500줄 안내, plugin.yaml 주석
+- 되살아나지 않게: `test_ci_has_no_hard_pr_size_limit` (수정 전 빨간불 확인)
+- 대가 (수치): 크기 가산은 최대 +22라 크기만으로는 HIGH(70)가 되지 않는다. 일반 src 큰 PR = 32+12+10 = 54 MEDIUM → 사람이 Ready를 누르면 리뷰 🔴 없음 + CI 통과로 자동 머지된다. 문서만 큰 PR = 30 MEDIUM. patch가 생략된 파일이 있으면 +24로 HIGH(78). 즉 크기 때문에 사람이 머지하게 되는 경우는 사실상 없고, 큰 PR을 볼지는 Ready를 누르는 사람이 정한다
+- 같이 정리: ci의 `pull-requests: read`는 지운 단계만 썼으므로 뺐다 (최소 권한)
+

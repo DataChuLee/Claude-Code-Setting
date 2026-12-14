@@ -1,4 +1,4 @@
-# 테스트·린트·타입·PR 크기 검사. 두 경로:
+# 테스트·린트·타입 검사 (PR 크기 하드 상한은 Phase 6에서 제거 — 크기는 risk_score가 점수로). 두 경로:
 # - pull_request: 사람이 PR을 열거나 push하거나 Ready로 바꿀 때 → PR head에 `check`가 붙는다 = 머지 조건
 #   (Ruleset required check. 봇의 GITHUB_TOKEN 이벤트는 워크플로를 트리거하지 않으므로 봇만으로는 이 check가 생기지 않음)
 # - workflow_call: agent-build/agent-fix가 에이전트에게 빠른 피드백용으로 호출 (결과는 PR head가 아니라 run 로그에)
@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   check:
@@ -22,7 +21,6 @@ jobs:
     timeout-minutes: 15
     env:
       PR: ${{ inputs.pr || github.event.pull_request.number }}
-      MAX_CHANGED_LINES: 500
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -52,15 +50,3 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
-      - name: PR 크기
-        # 사람용 문서(*.md)는 세지 않는다. 에이전트 동작을 바꾸는 md(.claude/ 아래, 모든 CLAUDE.md)는 센다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
-            | jq -s '[add[] | select((.filename | endswith(".md")) and (.filename | startswith(".claude/") or endswith("CLAUDE.md") | not) | not) | .additions + .deletions] | add // 0')
-          echo "바뀐 줄(사람용 문서 제외): $n (상한 $MAX_CHANGED_LINES)"
-          if [ "$n" -gt "$MAX_CHANGED_LINES" ]; then
-            echo "::error::PR이 ${MAX_CHANGED_LINES}줄을 넘습니다 ($n). 이슈를 쪼개세요"
-            exit 1
-          fi
