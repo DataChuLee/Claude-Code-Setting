@@ -514,8 +514,8 @@ GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음
 
 | # | 시나리오 | 기대 동작 | 결과 |
 |---|---|---|---|
-| 1 | docs만 바꾼 PR (이 절을 추가한 PR) | draft에서는 auto-merge가 "보류: 열린 Ready PR이 아니다 (draft·closed)"(리뷰 신호가 정상일 때 — 신호가 없으면 "보류: 검증된 리뷰 신호가 없다"가 먼저 나온다). Ready → 리뷰 재실행 → 🔴 없음 + `check` 통과 → github-actions가 head sha로 머지. 위험 LOW(8점) | |
-| 2 | Ready 뒤 테스트가 깨진 커밋 (사람이 GitHub 웹에서 만든다 — 로컬 게이트는 우회하지 않는다) | `check` 실패 → "보류: CI failed …" 사유가 summary에 남고 머지되지 않음(리뷰가 깨진 테스트에 🔴를 주면 CI 전에 "전체 신호 red"로 먼저 보류). 확인 뒤 PR은 닫는다 | |
+| 1 | docs만 바꾼 PR (이 절을 추가한 PR) | draft에서는 auto-merge가 "보류: 열린 Ready PR이 아니다 (draft·closed)"(리뷰 신호가 정상일 때 — 신호가 없으면 "보류: 검증된 리뷰 신호가 없다"가 먼저 나온다). Ready → 리뷰 재실행 → 🔴 없음 + `check` 통과 → github-actions가 head sha로 머지. 위험 LOW(8점) | ✅ PR #27: draft → "보류: 열린 Ready PR이 아니다 (draft·closed)" (run 성공, `risk:low`, 리뷰 둘째 줄 "LOW 8점"). Ready → "머지함: 위험 low 8점 · 전체 신호 green · CI passed", `merged_by: github-actions[bot]`, 머지 커밋 6e3e5b2 (auto-merge run 50198660702 · 50199410549) |
+| 2 | Ready 뒤 테스트가 깨진 커밋 (사람이 GitHub 웹에서 만든다 — 로컬 게이트는 우회하지 않는다) | `check` 실패 → "보류: CI failed …" 사유가 summary에 남고 머지되지 않음(리뷰가 깨진 테스트에 🔴를 주면 CI 전에 "전체 신호 red"로 먼저 보류). 확인 뒤 PR은 닫는다 | ✅ PR #28 (닫지 않고 포맷을 되돌려 다시 Ready 예정): 소유자 웹 커밋 691262d → `check` 실패(`ruff format --check`). draft 중 첫 리뷰(run 50203760721)는 실패 — 댓글 명령을 `gh pr comment … && rm …`로 이어 붙여 allowedTools에 거부됨, 이어진 auto-merge run 50203891294는 skip (수정은 PR #29). Ready 뒤 리뷰 ✅(run 50206243484 — 같은 head·본문에 첫 리뷰는 ❌, 둘째는 ✅: 모델 판정이 흔들림) → auto-merge "보류: CI failed · 위험 medium 32점 · 전체 신호 orange" (run 50206435899), `merged: false`. CI만으로 보류되는 경로가 실전에서 분리됐다 |
 | 3 | `.claude/`를 바꾼 PR | 위험 HIGH(🔴) → Ready를 눌러도 보류, 사람이 머지 | |
 | 4 | Ready 뒤 소유자 `@claude` 댓글 | agent-fix가 에이전트 실행 전에 PR을 draft로 되돌리고 댓글을 남김 → 자동 머지 대상에서 빠짐 | |
 
