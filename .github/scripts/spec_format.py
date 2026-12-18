@@ -20,6 +20,16 @@ LOCATION = re.compile(r"^#{2,}\s*아키텍처 위치.*?$(.*?)(?=^#{1,}\s|\Z)", r
 EVAL = re.compile(r"^#{2,}\s*평가 기준.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
 # 대소문자·한글 조사(agents에)에도 잡히게 영문자 경계만 본다 (리뷰 🟡)
 AGENT_CELL = re.compile(r"(?<![A-Za-z])agents?(?![A-Za-z])|에이전트", re.I)
+# 하네스 표시 줄: 층·칸 값이 "해당 없음"으로 시작하거나, 라벨 없는 줄이 "해당 없음 (하네스"로 시작.
+# 다른 라벨(`칸별 필수 요건: 해당 없음`)·줄 중간·라벨 없는 다른 "해당 없음"은 표시가 아니다.
+# 줄 전체를 잡는다: 판정 전에 이 줄만 지운다 (다른 줄의 에이전트 증거는 남는다)
+NOT_APPLICABLE_LINE = re.compile(
+    # `해당 없음` 뒤에 한글이 바로 붙으면(“해당 없음이 아니라”) 표시가 아니다. 라벨 없는 줄은
+    # `(하네스)`·`(하네스,`만 표시다(“하네스 아님”은 아니다) — PR #33 리뷰 2차 🟡
+    r"^\s*(?:[-*]\s*)?(?:\**층\s*[·/]\s*칸\s*(?:\**\s*[:：]|[:：]\s*\**)\s*해당 없음(?![가-힣])"
+    r"|해당 없음\s*\(하네스\s*[),]).*$",
+    re.M,
+)
 
 
 def _architecture_problems(body: str) -> list[str]:
@@ -28,7 +38,11 @@ def _architecture_problems(body: str) -> list[str]:
         return ["'## 아키텍처 위치' 절이 없다"]
     # 에이전트 칸 판정이 먼저다. "해당 없음" 글자로 건너뛰면 템플릿 안내 문구나 다른 칸의
     # "해당 없음"이 통과 경로가 된다 (리뷰 🔴 fail open). 에이전트 칸이 아니면 검사할 것이 없다
-    if not AGENT_CELL.search(location.group(1)):
+    # 하네스 표시 줄은 그 줄의 agents 글자만 세지 않는다 (PR #32 리뷰 🟡 오탐). 표시가 절 전체를
+    # 덮으면 에이전트+하네스를 함께 바꾸는 SPEC이 통과한다 (후속 리뷰 🔴) → 그 줄만 지우고 나머지로
+    # 판정한다. 판정은 절 전체로 둔다 (층·칸을 나눠 쓴 SPEC을 놓치지 않게)
+    rest = NOT_APPLICABLE_LINE.sub("", location.group(1))
+    if not AGENT_CELL.search(rest):
         return []
     # 에이전트 칸은 평가 기준이 필수 (docs/ARCHITECTURE.md 칸별 필수 요건 중 기계로 볼 수 있는 것)
     criteria = EVAL.search(body)
