@@ -125,6 +125,9 @@ def test_not_applicable_under_other_label_is_not_an_exception() -> None:
         "## 아키텍처 위치\n- 층·칸: 백엔드 / agents\n- 해당 없음 (하네스 변경 없음)\n",
         "## 아키텍처 위치\n- 층·칸: agents\n    - 해당 없음 (하네스)\n",
         "## 아키텍처 위치\n- 층·칸: agents\n**질문**\n- 해당 없음 (하네스)인가? 제안: 예.\n",
+        # PR #33 리뷰 2차 🟡: 표시처럼 시작하지만 뜻이 반대인 한 줄 (조사가 붙음, "하네스 아님")
+        "## 아키텍처 위치\n- 층·칸: 해당 없음이 아니라 백엔드 / agents\n",
+        "## 아키텍처 위치\n해당 없음 (하네스 아님) — 백엔드 / agents\n",
     ):
         # 굵은 **질문** 사례는 질문 형식 검사도 함께 지적한다 — 위치 검사가 먼저 나온다
         found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
