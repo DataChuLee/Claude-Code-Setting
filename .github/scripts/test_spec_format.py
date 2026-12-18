@@ -197,6 +197,14 @@ def test_known_limit_explanation_inside_marker_parens() -> None:
     assert found[:1] == [NO_EVAL]
 
 
+@pytest.mark.xfail(strict=True, reason="하이픈+공백 뒤 설명의 다른 칸 값은 세지 않는다")
+def test_known_limit_hyphen_explanation() -> None:
+    # 하이픈은 `/`·`,` 대신 쓰여도 설명 구분자로 읽힌다 (PR #36 리뷰 🟡)
+    location = "## 아키텍처 위치\n- 층·칸: 해당 없음 - 백엔드 / agents\n"
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
+
+
 def test_question_section_ends_at_next_heading() -> None:
     body = _spec("1. 이름은? 제안: 그대로.") + "## 부록\n1. 이건 질문이 아니다\n"
     assert spec_format.problems(body) == []
