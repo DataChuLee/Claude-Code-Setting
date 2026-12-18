@@ -17,6 +17,7 @@
 - **R-07** · 로컬 에이전트 · `gh pr merge`·`gh pr ready`·REST 머지 호출을 허용하지 않는다. 자동으로 머지하는 주체는 auto-merge job 하나다 (HIGH는 사람이 머지) · `test_guard.py`의 머지 차단 사례
 - **R-08** · 정보로 쓰는 문장(스킬·프롬프트) · "워크플로가 검사한다" 같은 설명을 모델이 직접 실행하지 않게 쓴다(후속 E 실전 사고) · 문구에 "직접 실행하지 않는다"가 있는가
 - **R-09** · 시크릿 · `.env`, 키 파일, 토큰 값, KEY·TOKEN 환경변수는 읽지도 쓰지도 출력하지도 않는다 · guard 차단 사례, diff에 값이 없는가
+- **R-10** · `--allowedTools`를 쓰는 에이전트 프롬프트(`.github/workflows/*.yml`) · Bash 명령은 하나씩 단독으로 — 이은 명령 중 하나라도 허용 목록에 없으면 전체가 거부되고 에이전트는 성공으로 보고할 수 있다(Phase 6 실패 8) · `test_bash_allowlist_prompt_forbids_chained_commands`, 새 에이전트 스텝에 `결과 확인` 단계가 있는가
 
 ## 검사 / Checks
 

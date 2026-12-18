@@ -521,3 +521,10 @@ GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음
 
 - 관찰 위치: 보류해도 `merge_gate.py gate`는 exit 0이라 run은 "성공"이다. 판정은 auto-merge run의 step summary 사유 문장으로 본다
 - Ready는 첫 리뷰가 끝난 뒤에 누른다: claude-review는 `cancel-in-progress`라 도중에 누르면 첫 run이 취소되고 auto-merge가 skip된다(ready_for_review run은 정상 판정되므로 잃는 것은 draft 보류 관찰뿐)
+
+### 실패와 해결 (실전 확인 2번 중 claude-review 실패) — 2026-12-18
+8. **리뷰 댓글이 거부됐는데 "남겼다"고 보고**: PR #28(run 50203760721)에서 리뷰 에이전트가 `gh pr comment 28 --body-file review-body.md && rm review-body.md`를 실행했다. Claude Code는 이은 명령을 하나씩 허용 목록에 맞춰 보는데, `rm`이 허용 목록에 없어 명령 전체가 거부됐고 댓글은 달리지 않았다(`Bash(git:*)` 아래 `git add x && git commit`은 허용된다). 그런데 에이전트의 마지막 답변은 "리뷰 댓글을 남겼다"였다
+- 막은 것: `결과 확인`(expect_comment.py)이 "id 이후 claude-review 댓글이 없다"로 run을 실패시켰고, 진단 단계가 거부된 도구를 로그에 남겼다. 리뷰 run이 실패라 auto-merge는 skip됐다 (fail closed — Phase 4 실패 5의 대응이 실전에서 동작)
+- 해결: `--allowedTools`에 `Bash(…:*)`를 쓰는 에이전트 프롬프트 4곳에 "Bash 명령은 하나씩 단독으로 실행한다 … 거부되면 성공으로 보고하지 않는다. 임시 파일은 `tmp/`(gitignore)에 쓰고 지우지 않는다" 한 줄. 구조 테스트 `test_bash_allowlist_prompt_forbids_chained_commands`는 claude-code-action 스텝을 모두 찾아 `with` 전체에서 문장을 본다(권한 표기·prompt_file로 바뀌어도 빠지지 않게, 수정 전 main 판 4곳 모두 빨간불). 1회 발생이라 LEARNING 절차대로 REVIEW.md R-10도 둔다
+- 한계: 문장은 모델이 따를 때만 효과가 있다. 안 따르면 여전히 `결과 확인`이 잡는다(머지로 이어지지는 않는다)
+- 관찰 (시나리오 2 설계): draft 중 첫 리뷰(run 50203760721)는 포맷 위반 커밋에 의도 🟢·🔴 0건인데도 "❌ 수정 후 재검토"를 냈다(merge_gate는 ❌를 red로 본다 — 그대로 Ready였다면 CI보다 리뷰 신호에서 먼저 보류). Ready 뒤 둘째 리뷰(run 50206243484, 댓글 7827669148)는 같은 head(691262d)·같은 본문에 ✅를 냈고(두 리뷰 모두 의도 🟢, 🔴 0건), auto-merge가 "보류: CI failed · 위험 medium 32점 · 전체 신호 orange"(run 50206435899)를 냈다 → 리뷰는 통과·CI만 실패하는 경로가 실전에서 분리됐다. 같은 diff에 리뷰 판정이 ❌와 ✅로 갈렸다는 점도 기록한다(모델 판정은 흔들린다 — 그래서 머지 조건은 CI와 위험 점수를 따로 본다)

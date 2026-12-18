@@ -303,3 +303,43 @@ def test_actionlint_with_shellcheck_passes_locally() -> None:
         timeout=60,  # 응답 종료 게이트 안에서 돈다 — 멈추면 실패로 드러나게
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+SINGLE_COMMAND = "Bash 명령은 하나씩 단독으로"
+
+
+def _agent_steps() -> list[tuple[str, dict]]:
+    """claude-code-action 스텝 전부. 권한 표기(--allowedTools·--allowed-tools·settings)와 무관하게 찾는다."""
+    found = []
+    for path in _workflow_files():
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for name, job in doc.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith(
+                    "anthropics/claude-code-action"
+                ):
+                    found.append((f"{path.name}:{name}", step))
+    return found
+
+
+def _agent_steps_with_bash_allowlist() -> list:
+    return [
+        pytest.param(step, id=sid)
+        for sid, step in _agent_steps()
+        if "Bash(" in str(step.get("with") or {})
+    ]
+
+
+def test_bash_allowlist_agents_exist() -> None:
+    # 에이전트 스텝이 모두 Bash 허용 목록을 쓴다 — 표기가 달라 목록에서 빠지면 여기서 드러난다
+    assert len(_agent_steps_with_bash_allowlist()) == len(_agent_steps()) >= 4
+
+
+@pytest.mark.parametrize("step", _agent_steps_with_bash_allowlist())
+def test_bash_allowlist_prompt_forbids_chained_commands(step: dict) -> None:
+    """`Bash(gh pr comment:*)` 같은 허용 목록은 `cmd && rm f` 같은 복합 명령에 맞지 않아 거부된다.
+
+    PR #28 리뷰: 에이전트가 댓글 명령을 `&& rm`으로 이어 거부됐는데 '남겼다'고 보고했다 (HARNESS Phase 6 실패 8).
+    prompt_file 등 다른 입력으로 옮겨도 놓치지 않게 with 전체에서 찾는다.
+    """
+    assert SINGLE_COMMAND in str(step.get("with") or {})
