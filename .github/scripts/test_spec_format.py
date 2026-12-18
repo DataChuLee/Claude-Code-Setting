@@ -189,6 +189,14 @@ def test_known_limit_explanation_after_marker() -> None:
     assert found[:1] == [NO_EVAL]
 
 
+@pytest.mark.xfail(strict=True, reason="표시 괄호 안 설명의 다른 칸 값도 세지 않는다")
+def test_known_limit_explanation_inside_marker_parens() -> None:
+    # `(하네스: .claude/agents/…)`를 표시로 인정하는 대가 (후속2 리뷰 🟡)
+    location = "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스, 실은 백엔드 / agents)\n"
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
+
+
 def test_question_section_ends_at_next_heading() -> None:
     body = _spec("1. 이름은? 제안: 그대로.") + "## 부록\n1. 이건 질문이 아니다\n"
     assert spec_format.problems(body) == []
@@ -220,11 +228,3 @@ def test_main_exit_codes(monkeypatch, capsys) -> None:  # type: ignore[no-untype
     assert "질문 1" in capsys.readouterr().out
     monkeypatch.setattr(sys, "stdin", io.StringIO(_spec("1. 이름은? 제안: 그대로.")))
     assert spec_format.main() == 0
-
-
-@pytest.mark.xfail(strict=True, reason="표시 괄호 안 설명의 다른 칸 값도 세지 않는다")
-def test_known_limit_explanation_inside_marker_parens() -> None:
-    # `(하네스: .claude/agents/…)`를 표시로 인정하는 대가 (후속2 리뷰 🟡)
-    location = "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스, 실은 백엔드 / agents)\n"
-    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
-    assert found[:1] == [NO_EVAL]
