@@ -1,4 +1,5 @@
-"""SPEC 댓글 형식 검사: 질문마다 `제안:`, 끝에 '제안대로 결정' 문구.
+"""SPEC 댓글 형식 검사: `## 아키텍처 위치` 절(에이전트 칸이면 평가 기준 필수, Phase 7),
+질문마다 `제안:`, 끝에 '제안대로 결정' 문구.
 
 build는 답 댓글을 읽지 않아 제안이 곧 기본 결정이다. 제안 없는 질문이 있으면 build가 멈춘다
 (HARNESS P4 실패 10 1차, P5 이슈 #11 — 2회째라 스킬 문장에서 기계 검사로 올림, LEARNING 절차 3).
@@ -14,11 +15,44 @@ QUESTIONS = re.compile(
 )
 ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s", re.M)
 PROPOSAL = re.compile(r"제안\s*[:：]")  # 질문 문장 속 우연한 "제안" 글자는 세지 않는다
+# Phase 7: 위치는 제목(##·###)이어야 한다. 본문 속 글자는 절로 세지 않는다 (없으면 실패 쪽으로)
+LOCATION = re.compile(r"^#{2,}\s*아키텍처 위치.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
+EVAL = re.compile(r"^#{2,}\s*평가 기준.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
+# 대소문자·한글 조사(agents에)에도 잡히게 영문자 경계만 본다 (리뷰 🟡)
+AGENT_CELL = re.compile(r"(?<![A-Za-z])agents?(?![A-Za-z])|에이전트", re.I)
+
+
+def _architecture_problems(body: str) -> list[str]:
+    location = LOCATION.search(body)
+    if not location:
+        return ["'## 아키텍처 위치' 절이 없다"]
+    # 에이전트 칸 판정이 먼저다. "해당 없음" 글자로 건너뛰면 템플릿 안내 문구나 다른 칸의
+    # "해당 없음"이 통과 경로가 된다 (리뷰 🔴 fail open). 에이전트 칸이 아니면 검사할 것이 없다
+    if not AGENT_CELL.search(location.group(1)):
+        return []
+    # 에이전트 칸은 평가 기준이 필수 (docs/ARCHITECTURE.md 칸별 필수 요건 중 기계로 볼 수 있는 것)
+    criteria = EVAL.search(body)
+    lines = criteria.group(1).splitlines() if criteria else []
+    filled = any(_has_value(ln) for ln in lines)
+    return [] if filled else ["에이전트 칸인데 '## 평가 기준'이 비어 있다"]
+
+
+def _has_value(line: str) -> bool:
+    """템플릿 자리(`{…}`)나 값 없는 `- 지표:`는 채운 것이 아니다."""
+    text = line.strip(" -*")
+    if not text or "{" in text:
+        return False
+    _, colon, value = text.partition(":") if ":" in text else text.partition("：")
+    return bool(value.strip()) if colon else True
 
 
 def problems(body: str) -> list[str]:
     if not body.strip():
         return ["SPEC 본문이 비어 있다"]
+    return _architecture_problems(body) + _question_problems(body)
+
+
+def _question_problems(body: str) -> list[str]:
     section = QUESTIONS.search(body)
     if not section:
         return []
@@ -47,7 +81,7 @@ def main() -> int:
     )
     found = problems(body)
     for p in found:
-        print(f"SPEC 형식: {p} (spec 스킬 CI 모드 — 질문마다 제안을 쓴다)")
+        print(f"SPEC 형식: {p} (spec 스킬 CI 모드 — 아키텍처 위치, 질문마다 제안)")
     return 1 if found else 0
 
 

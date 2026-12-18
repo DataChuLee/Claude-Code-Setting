@@ -10,8 +10,11 @@ import spec_format  # noqa: E402
 TAIL = "고친 SPEC이 다시 게시되지 않으면 모든 질문은 제안대로 결정된 것으로 본다. 다른 답이면 고친 SPEC을 소유자 댓글로 다시 게시한다"
 
 
-def _spec(questions: str, tail: str = TAIL) -> str:
-    return f"<!-- agent-spec -->\n# x SPEC\n## 인수조건\n- [ ] a\n\n## 질문 (답변 필요)\n{questions}\n\n{tail}\n"
+LOCATION = "## 아키텍처 위치\n- 층·칸: 백엔드 / services\n- 실행 방식: 온라인\n"
+
+
+def _spec(questions: str, tail: str = TAIL, location: str = LOCATION) -> str:
+    return f"<!-- agent-spec -->\n# x SPEC\n{location}\n## 인수조건\n- [ ] a\n\n## 질문 (답변 필요)\n{questions}\n\n{tail}\n"
 
 
 def test_every_question_has_proposal_ok() -> None:
@@ -34,9 +37,68 @@ def test_missing_closing_line_is_reported() -> None:
 
 
 def test_no_question_section_is_ok() -> None:
-    assert (
-        spec_format.problems("<!-- agent-spec -->\n# x\n## 인수조건\n- [ ] a\n") == []
+    body = f"<!-- agent-spec -->\n# x\n{LOCATION}\n## 인수조건\n- [ ] a\n"
+    assert spec_format.problems(body) == []
+
+
+# --- Phase 7: 아키텍처 위치 (docs/ARCHITECTURE.md) ---
+
+NO_LOCATION = "'## 아키텍처 위치' 절이 없다"
+NO_EVAL = "에이전트 칸인데 '## 평가 기준'이 비어 있다"
+
+
+def test_missing_location_section_is_reported() -> None:
+    body = _spec("1. 이름은? 제안: 그대로.", location="")
+    assert spec_format.problems(body) == [NO_LOCATION]
+
+
+def test_location_in_body_text_is_not_a_section() -> None:
+    body = _spec("1. 이름은? 제안: 그대로.", location="아키텍처 위치는 나중에 정한다\n")
+    assert spec_format.problems(body) == [NO_LOCATION]
+
+
+def test_harness_change_may_say_not_applicable() -> None:
+    body = _spec(
+        "1. 이름은? 제안: 그대로.", location="### 아키텍처 위치\n해당 없음 (하네스)\n"
     )
+    assert spec_format.problems(body) == []
+
+
+def test_agent_cell_without_eval_criteria_is_reported() -> None:
+    agent = "## 아키텍처 위치\n- 층·칸: 백엔드 / agents + tools\n- 실행 방식: 비동기\n"
+    assert spec_format.problems(_spec("1. a? 제안: b.", location=agent)) == [NO_EVAL]
+    template = (
+        agent
+        + "\n## 평가 기준 (LLM 기능일 때만)\n- 지표: {예: 정확도}\n- 합격선: {예: 16/20}\n"
+    )
+    assert spec_format.problems(_spec("1. a? 제안: b.", location=template)) == [NO_EVAL]
+    filled = (
+        agent + "\n## 평가 기준\n- 지표: 근거 문서 포함률\n- 합격선: 20문항 중 16\n"
+    )
+    assert spec_format.problems(_spec("1. a? 제안: b.", location=filled)) == []
+
+
+def test_agent_cell_fail_open_paths_are_closed() -> None:
+    # 리뷰 🔴: "해당 없음"이 절 어디에든 있으면 통과했다 (템플릿 안내 문구, 다른 칸의 "해당 없음")
+    for location in (
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / agents + tools · 하네스 자체 변경이면 `해당 없음 (하네스)`\n",
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / agents\n- 칸별 필수 요건: 메모리 해당 없음\n",
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / Agent + tools\n",  # 대문자
+        "## 아키텍처 위치\n- 층·칸: agents에 검색 추가\n",  # 한글 조사
+    ):
+        assert spec_format.problems(_spec("1. a? 제안: b.", location=location)) == [
+            NO_EVAL
+        ], location
+    # 값이 빈 지표·합격선은 채운 것이 아니다
+    empty = "## 아키텍처 위치\n- 층·칸: agents\n\n## 평가 기준\n- 지표:\n- 합격선:\n"
+    assert spec_format.problems(_spec("1. a? 제안: b.", location=empty)) == [NO_EVAL]
+
+
+def test_not_applicable_as_cell_value_is_ok() -> None:
+    body = _spec(
+        "1. a? 제안: b.", location="## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스)\n"
+    )
+    assert spec_format.problems(body) == []
 
 
 def test_question_section_ends_at_next_heading() -> None:

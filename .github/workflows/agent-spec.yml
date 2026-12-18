@@ -58,7 +58,7 @@ jobs:
           claude_args: |
             --max-turns 15
             --allowedTools "Read,Glob,Grep,Write,Skill,Bash(gh issue view:*),Bash(gh issue comment:*)"
-      - name: 결과 확인 — SPEC 댓글이 달렸고 질문마다 제안이 있는가 (LEARNING.md)
+      - name: 결과 확인 — SPEC 댓글이 달렸고 아키텍처 위치 절과 질문마다 제안이 있는가 (LEARNING.md)
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}

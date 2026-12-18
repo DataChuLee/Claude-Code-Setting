@@ -242,6 +242,10 @@ def test_review_uses_base_review_md_and_fresh_signal() -> None:
     before = " ".join(str(s.get("run", "")) for s in steps[:agent])
     # PR이 고친 REVIEW.md로 그 PR을 리뷰하지 않는다 (발견 2)
     assert 'git show "origin/$BASE:REVIEW.md"' in before
+    # 아키텍처 지도도 기본 브랜치 판 (PR이 고친 지도로 자기 설계를 정당화하지 않게 — Phase 7)
+    assert 'git show "origin/$BASE:docs/ARCHITECTURE.md"' in before
+    prompt = str(steps[agent].get("with", {}).get("prompt", ""))
+    assert ".review-base/ARCHITECTURE.md" in prompt
     # PR이 미리 넣어 둔 신호 파일을 쓰지 않는다
     assert "rm -f review-signal.json" in before
     after = steps[agent + 1 :]

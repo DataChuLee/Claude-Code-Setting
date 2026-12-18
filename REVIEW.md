@@ -18,6 +18,7 @@
 - **R-08** · 정보로 쓰는 문장(스킬·프롬프트) · "워크플로가 검사한다" 같은 설명을 모델이 직접 실행하지 않게 쓴다(후속 E 실전 사고) · 문구에 "직접 실행하지 않는다"가 있는가
 - **R-09** · 시크릿 · `.env`, 키 파일, 토큰 값, KEY·TOKEN 환경변수는 읽지도 쓰지도 출력하지도 않는다 · guard 차단 사례, diff에 값이 없는가
 - **R-10** · `--allowedTools`를 쓰는 에이전트 프롬프트(`.github/workflows/*.yml`) · Bash 명령은 하나씩 단독으로 — 이은 명령 중 하나라도 허용 목록에 없으면 전체가 거부되고 에이전트는 성공으로 보고할 수 있다(Phase 6 실패 8) · `test_bash_allowlist_prompt_forbids_chained_commands`, 새 에이전트 스텝에 `결과 확인` 단계가 있는가
+- **R-11** · `src/`, `specs/<기능>/SPEC.md`, `docs/ARCHITECTURE.md` · 코드는 SPEC `## 아키텍처 위치`의 칸·실행 방식에 둔다. 의존 방향(api → services/agents → tools → db·clients)을 거꾸로 하지 않는다. 칸별 필수 요건(에이전트 → 평가 기준, 부작용 툴 → 사람 승인 등)을 지킨다. 지도는 기본 브랜치 판을 쓰고, 벗어나면 SPEC `## 결정`에 이유가 있어야 한다 · `spec_format.py`(위치 절·평가 기준), import 검사는 2회 발생 시
 
 ## 검사 / Checks
 
@@ -31,7 +32,7 @@
 `risk_score.py`로 계산한다. 아래 경로는 HIGH로 고정돼 항상 사람이 머지한다.
 - `.claude/**` (훅·설정·에이전트·스킬 — 지침도 코드다)
 - `.github/**` (워크플로·판정 스크립트·PR 템플릿)
-- `REVIEW.md`, `docs/PLAN.md`
+- `REVIEW.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`
 - 어느 폴더든 이 이름: `CLAUDE.md`, `AGENTS.md`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `setup.cfg`, `tox.ini`, `mypy.ini`, `ruff.toml`, `.mcp.json`
 
 ## 있었던 일 / History

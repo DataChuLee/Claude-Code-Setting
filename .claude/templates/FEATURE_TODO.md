@@ -1,5 +1,5 @@
 # {기능명} TODO
-> 이슈: #{번호} · SPEC: ./SPEC.md
+> 이슈: #{번호} · SPEC: ./SPEC.md · DESIGN: ./DESIGN.md
 
 ## NOW
 - [ ]
