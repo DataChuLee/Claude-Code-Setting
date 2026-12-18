@@ -114,6 +114,7 @@ jobs:
               `{"intent": {"grade": "green|orange|red", "reason": "한 줄"}, "architecture": {...}, "tests": {...}, "findings": {"blocking": 🔴개수, "suggestion": 🟡개수, "minor": 💡개수}}`
               grade 기준: green 명확·맞음 / orange 불명확·확인 필요·테스트 부족 / red 본문과 diff가 어긋남·구조 경계를 깸·필요한 검사를 지우거나 무력화
             - 시크릿·토큰·환경변수 값을 댓글에 쓰지 않는다
+            - Bash 명령은 하나씩 단독으로 실행한다. `&&`·`;`·`|`로 다른 명령과 잇지 않는다 (이은 명령 중 하나라도 허용 목록에 없으면 전체가 거부된다 — 거부되면 결과가 없는 것이니 성공으로 보고하지 않는다). 임시 파일은 `tmp/` 아래에 쓰고 지우지 않는다
           claude_args: |
             --max-turns 20
             --allowedTools "Read,Glob,Grep,Write,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git log:*),Bash(git diff:*)"
