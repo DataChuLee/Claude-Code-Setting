@@ -508,3 +508,16 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 7. **로컬 "actionlint clean"이 ci에서 실패**: agent-fix의 draft 되돌리기 단계에서 shellcheck SC2016이 나왔다. GraphQL 쿼리 `'mutation($id: ID!) …'`의 `$id`는 셸 변수가 아니라 GraphQL 변수라 작은따옴표가 의도다(오탐). 로컬 컨테이너에는 shellcheck가 없어서 actionlint가 그 검사를 조용히 건너뛰었고, 그 결과를 통과로 보고했다
 - 해결: `gh api graphql` 줄 바로 위에 이유를 단 `# shellcheck disable=SC2016`. 지시문은 바로 뒤 명령(복합 명령이면 그 블록)에만 걸린다. 스크립트 첫 줄에 두었을 때는 `info=$(...)`에 걸려 효과가 없었다(실제로 한 번 실패)
 - 환류: Phase 4 후속의 한계("러너에 shellcheck가 빠지면…")와 같은 원인의 2회째 → `test_actionlint_with_shellcheck_passes_locally`로 강제. 로컬에 actionlint가 있으면 shellcheck가 있어야 하고 실제로 돌려 0건이어야 한다. 응답 종료 게이트(pytest)가 ci와 같은 결과를 먼저 본다. 수정 전 빨간불 2가지 확인(SC2016 재현, shellcheck 없는 PATH)
+
+### 실전 확인 — 2026-12-18 (PR #26 머지 뒤, 한 번에 하나씩)
+GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음 시나리오 PR에서 채운다(머지된 PR은 다시 고치지 않는다).
+
+| # | 시나리오 | 기대 동작 | 결과 |
+|---|---|---|---|
+| 1 | docs만 바꾼 PR (이 절을 추가한 PR) | draft에서는 auto-merge가 "보류: 열린 Ready PR이 아니다 (draft·closed)"(리뷰 신호가 정상일 때 — 신호가 없으면 "보류: 검증된 리뷰 신호가 없다"가 먼저 나온다). Ready → 리뷰 재실행 → 🔴 없음 + `check` 통과 → github-actions가 head sha로 머지. 위험 LOW(8점) | |
+| 2 | Ready 뒤 테스트가 깨진 커밋 (사람이 GitHub 웹에서 만든다 — 로컬 게이트는 우회하지 않는다) | `check` 실패 → "보류: CI failed …" 사유가 summary에 남고 머지되지 않음(리뷰가 깨진 테스트에 🔴를 주면 CI 전에 "전체 신호 red"로 먼저 보류). 확인 뒤 PR은 닫는다 | |
+| 3 | `.claude/`를 바꾼 PR | 위험 HIGH(🔴) → Ready를 눌러도 보류, 사람이 머지 | |
+| 4 | Ready 뒤 소유자 `@claude` 댓글 | agent-fix가 에이전트 실행 전에 PR을 draft로 되돌리고 댓글을 남김 → 자동 머지 대상에서 빠짐 | |
+
+- 관찰 위치: 보류해도 `merge_gate.py gate`는 exit 0이라 run은 "성공"이다. 판정은 auto-merge run의 step summary 사유 문장으로 본다
+- Ready는 첫 리뷰가 끝난 뒤에 누른다: claude-review는 `cancel-in-progress`라 도중에 누르면 첫 run이 취소되고 auto-merge가 skip된다(ready_for_review run은 정상 판정되므로 잃는 것은 draft 보류 관찰뿐)
