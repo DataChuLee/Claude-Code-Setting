@@ -101,6 +101,36 @@ def test_not_applicable_as_cell_value_is_ok() -> None:
     assert spec_format.problems(body) == []
 
 
+def test_harness_spec_mentioning_agents_is_not_an_agent_cell() -> None:
+    # PR #32 리뷰 🟡: 하네스 SPEC이 `.claude/agents/` 같은 글자 때문에 평가 기준 없음으로 실패했다
+    for location in (
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스) — reviewer 에이전트 문서 수정\n",
+        "## 아키텍처 위치\n해당 없음 (하네스): .claude/agents/reviewer.md 수정\n",
+        "## 아키텍처 위치\n- **층/칸**: 해당 없음 (하네스, agents 문서)\n",
+        "## 아키텍처 위치\n- **층·칸:** 해당 없음 (하네스) — agents 문서\n",  # 콜론이 굵게 안
+    ):
+        assert spec_format.problems(_spec("1. a? 제안: b.", location=location)) == [], (
+            location
+        )
+
+
+def test_not_applicable_under_other_label_is_not_an_exception() -> None:
+    # 예외는 층·칸 값(또는 라벨 없는 줄)이 "해당 없음"으로 시작할 때뿐이다
+    for location in (
+        "## 아키텍처 위치\n- 층·칸: agents\n- 칸별 필수 요건: 해당 없음\n",
+        # 라벨 없는 줄의 "해당 없음"은 하네스 표시일 때만 예외 (다른 칸 이야기로 새지 않게)
+        "## 아키텍처 위치\n- 층·칸: agents\n- 해당 없음: 메모리\n",
+        # 후속 리뷰 🔴: 예외 줄이 다른 줄의 에이전트 칸까지 덮었다 (예외는 그 줄만 지운다)
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / agents (요약 에이전트)\n- 층·칸: 해당 없음 (하네스) — 워크플로 갱신\n",
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / agents\n- 해당 없음 (하네스 변경 없음)\n",
+        "## 아키텍처 위치\n- 층·칸: agents\n    - 해당 없음 (하네스)\n",
+        "## 아키텍처 위치\n- 층·칸: agents\n**질문**\n- 해당 없음 (하네스)인가? 제안: 예.\n",
+    ):
+        # 굵은 **질문** 사례는 질문 형식 검사도 함께 지적한다 — 위치 검사가 먼저 나온다
+        found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+        assert found[:1] == [NO_EVAL], location
+
+
 def test_question_section_ends_at_next_heading() -> None:
     body = _spec("1. 이름은? 제안: 그대로.") + "## 부록\n1. 이건 질문이 아니다\n"
     assert spec_format.problems(body) == []
