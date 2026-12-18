@@ -18,7 +18,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.output:
         args.output.mkdir(parents=True, exist_ok=False)
-    note = "QA reproduction note"
+    note  = "QA reproduction note"
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch()
         context = browser.new_context(viewport={"width": 1280, "height": 1000})
