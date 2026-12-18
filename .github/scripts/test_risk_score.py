@@ -34,6 +34,21 @@ def test_small_src_change_is_medium() -> None:
     assert (r["grade"], r["score"]) == ("medium", 32)
 
 
+def test_architecture_map_is_high() -> None:
+    # Phase 7: 지도를 약하게 고친 PR이 문서(LOW)로 자동 머지되면 안 된다
+    assert risk_score.score([_f("docs/ARCHITECTURE.md")])["grade"] == "high"
+
+
+def test_feature_design_doc_keeps_feature_pr_medium() -> None:
+    # Phase 7: 기능 지도를 CLAUDE.md로 두면 모든 기능 PR이 HIGH(지침 파일) → DESIGN.md
+    files = [
+        _f("src/agents/search.py"),
+        _f("specs/search/DESIGN.md"),
+        _f("specs/search/TODO.md"),
+    ]
+    assert risk_score.score(files)["grade"] == "medium"
+
+
 def test_sensitive_product_path_is_high() -> None:
     assert risk_score.score([_f("src/auth/login.py")])["grade"] == "high"
 

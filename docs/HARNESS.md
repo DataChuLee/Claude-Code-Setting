@@ -540,3 +540,35 @@ GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음
   - agent-fix가 PR 본문을 고쳤다(`gh pr edit` 허용, "Last edited by github-actions[bot]"). 무엇을 고쳤는지는 확인하지 않았다
 - 남은 과제 (후속 후보, 이번에 고치지 않음)
   - 성공한 run의 거부된 도구가 보이지 않는다: 시나리오 4의 fix·review 에이전트 모두 `permission_denials_count: 2`였는데, 진단 단계는 실패 시에만 돌아 무엇이 거부됐는지 남지 않았다(gate-log artifact도 이 세션 네트워크에서 받지 못함). 거부가 1건 이상이면 성공 run에서도 진단을 남기는 방안
+
+## Phase 7. 설계 원칙과 아키텍처 지도 — 2026-12-18
+
+### 만든 것
+- `docs/ARCHITECTURE.md`: 층 × 칸(일반·AI 두 열), 실행 방식 판별 질문 두 개, 칸별 필수 요건, 의존 방향, 폴더 규칙
+- SPEC 템플릿에 `## 아키텍처 위치` · `## 비기능` · `## 결정`. spec·tdd·review·eval·scaffold 스킬과 builder·reviewer 에이전트를 새 경로(`specs/<기능>/`)로
+- 기계 검사: `spec_format.py`(위치 절, 에이전트 칸이면 평가 기준), `risk_score.py`(지도 HIGH 고정), `gate.py`(src 변경 → `specs/*/TODO.md`), claude-review(기본 브랜치 판 지도). REVIEW.md R-11
+
+### 설계
+- **왜**: "문제 → 바로 구현"이면 코드가 아무 데나 놓인다(오래 걸리는 작업이 API 서버에, 에이전트에 Eval 없이). 위치를 코드 전에 정하면 고치는 비용이 한 줄이다
+- **어디서**: spec(정하고 사람이 승인) → review(확인) → 반복 시 테스트(LEARNING 절차 3). 처음부터 훅으로 막지 않은 이유: 아키텍처 규칙은 예외가 많아 오탐이 우회를 부른다
+- **폴더**: 사용자 제안대로 층별(`api · services/agents · tools · db · clients · core`)로 시작. 기능이 많아지면 기능 폴더 안에 층(Uncle Bob Screaming Architecture, Vertical Slice). 문서는 구조와 상관없이 `specs/<기능>/`
+- **기능 지도 = DESIGN.md**: CLAUDE.md는 지침 파일이라 HIGH 고정 → tdd가 매번 고쳐 기능 PR이 전부 auto-merge에서 빠졌다(이전 구조에도 있던 문제, 2차 점검에서 실행으로 확인)
+- **지도도 REVIEW.md처럼**: 기본 브랜치 판으로 리뷰, HIGH 고정. PR이 지도를 고쳐 자기 설계를 정당화하지 못하게(R-05와 같은 이유)
+- **공통/프로젝트 분리**: 지도는 공통. 프로젝트별 매핑(사용자 문서의 Buyer Agent 열)은 루트 CLAUDE.md "현재 위치 표"(scaffold)
+
+### 검증
+- Red 먼저: 새 테스트 6개가 고치기 전 실패(gate 층별 TODO, spec_format 위치 절 3, risk 지도 HIGH, workflows 기본 브랜치 지도) → 고친 뒤 전체 통과
+- 시나리오 점검(계획 단계, 실제 실행): 고치기 전 하네스에서 위치 절 없는 SPEC 통과 · 지도 변경 LOW · 층별 경로에서 게이트가 `src/agents/TODO.md`를 요구 — 셋 다 재현
+- 실전(`agent:spec` 이슈로 위치 절·R-11 지적 확인)은 머지 뒤 한다
+
+### 알려진 한계
+- TODO 게이트는 "어떤 기능의 TODO든"이라 엉뚱한 기능의 TODO로 통과할 수 있다 → reviewer
+- `spec_format.py`는 절이 있는지만 본다. 기능인데 "해당 없음"이라 쓰는 것, 에이전트 칸 판정(`agents`·`에이전트` 글자)은 사람 👍와 reviewer 몫
+- "기능 3개 이상이면 기능 폴더로"는 안내뿐, 자동 감지 없음. 의존 방향 import 검사는 2회 발생 시
+- 빈 `## 아키텍처 위치` 절도 통과한다(절 존재만). `LLM 호출`만 쓰고 에이전트 글자가 없는 SPEC은 평가 기준 검사에서 빠진다
+- TODO 게이트는 변경 목록만 보므로 `specs/x/TODO.md`를 **지운** 것도 갱신으로 센다
+
+### 실패와 해결 (reviewer 1차 ❌)
+1. **평가 기준 검사 fail open**: 위치 절 어디든 "해당 없음"이 있으면 건너뛰었다. 템플릿 안내 문구(`… 하네스 자체 변경이면 해당 없음`)를 남긴 채 채운 에이전트 SPEC이 평가 기준 없이 통과 → 에이전트 칸 판정을 먼저, 대소문자·한글 조사(`agents에`)도 잡고, 값 없는 `- 지표:`는 빈 것으로. 안내 문구는 제목 괄호로 옮김. `test_agent_cell_fail_open_paths_are_closed`(고치기 전 실패 확인)
+2. **scaffold가 게이트에 막힘**: 새 규칙이 `src/__init__.py`에도 TODO를 요구 → 아무 기능의 TODO를 만들어 우회하게 만들 수 있었다. `__init__.py` 제외 + `test_package_markers_need_no_feature_todo`
+3. **builder.md에 옛 구조**: 폴더 예시가 `src/<기능>/CLAUDE.md` 그대로 → 2차 점검에서 없앤 HIGH 문제를 다시 퍼뜨릴 뻔. grep을 `<기능>/CLAUDE`만으로 해서 트리 그림(`│   └── <기능>/` 다음 줄 `CLAUDE.md`)을 놓쳤다 — 경로를 바꿀 때는 파일 이름 단독으로도 찾는다

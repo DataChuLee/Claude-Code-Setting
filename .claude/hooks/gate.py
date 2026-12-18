@@ -74,18 +74,28 @@ def _tail(text: str, lines: int = 40) -> str:
 
 
 def _todo_failures(files: list[str]) -> list[tuple[str, str]]:
-    features = {
-        "/".join(PurePosixPath(f).parts[:2])
+    """src/ 코드가 바뀌면 기능 TODO(specs/<기능>/TODO.md)도 같이 바뀌어야 한다.
+
+    Phase 7: src/는 층별(api·agents·tools…)이라 파일→기능 대응이 없다. 그래서 "어떤 기능이든
+    TODO 하나"만 본다. 엉뚱한 기능의 TODO로 통과할 수 있는 건 알려진 한계(reviewer가 확인).
+    """
+    # __init__.py는 패키지 표시일 뿐이다 (scaffold가 만든 src/__init__.py만으로 막히지 않게 — 리뷰 🔴)
+    code = any(
+        f.startswith("src/") and f.endswith(".py") and not f.endswith("__init__.py")
         for f in files
-        if f.endswith(".py")
-        and f.startswith("src/")
-        and len(PurePosixPath(f).parts) >= 3
-    }
-    return [
-        ("todo", f"{feat}/ 코드가 바뀌었는데 {feat}/TODO.md 가 갱신되지 않았습니다")
-        for feat in sorted(features)
-        if f"{feat}/TODO.md" not in files
-    ]
+    )
+    todo = any(
+        len(p := PurePosixPath(f).parts) == 3 and p[0] == "specs" and p[2] == "TODO.md"
+        for f in files
+    )
+    if code and not todo:
+        return [
+            (
+                "todo",
+                "src/ 코드가 바뀌었는데 specs/<기능>/TODO.md 가 갱신되지 않았습니다",
+            )
+        ]
+    return []
 
 
 def mypy_targets(root: Path, files: list[str]) -> list[str]:

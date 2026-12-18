@@ -20,5 +20,6 @@ argument-hint: "[프로젝트명]"
    ```
    개발 도구 설치: `python -m pip install -e ".[dev]"` (pytest·ruff·mypy — 게이트가 `python -m`으로 부름)
 2. CLAUDE.md의 프로젝트명·목적·기술 스택을 채우고 **사용자에게 확인**
+   - 기존 코드가 있으면 **현재 위치 표**를 채운다: `docs/ARCHITECTURE.md`의 칸마다 이 프로젝트의 파일, 없으면 "없음", 지도와 어긋나면 그렇다고 적는다 (빈칸·어긋남이 다음 이슈 후보)
 3. `.git`이 없을 때만 `git init` + 초기 커밋
-4. 첫 기능은 `src/<기능>/`에 SPEC·CLAUDE·TODO를 두고 `tdd` 스킬로 시작한다고 안내
+4. 첫 기능은 `spec`으로 `specs/<기능>/SPEC.md`(아키텍처 위치 포함)를 승인받고 `tdd`로 시작한다고 안내. 코드 폴더는 `docs/ARCHITECTURE.md` 폴더 규칙대로 필요할 때 만든다

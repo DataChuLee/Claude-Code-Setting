@@ -23,7 +23,7 @@ SENSITIVE = re.compile(
 )
 # 하네스: 바뀌면 에이전트의 행동·검사·머지 규칙이 바뀐다 (지침도 코드다)
 HARNESS_PREFIXES = (".claude/", ".github/")
-HARNESS_FILES = {"review.md", "docs/plan.md"}
+HARNESS_FILES = {"review.md", "docs/plan.md", "docs/architecture.md"}  # 지도: Phase 7
 # 어느 폴더에 있든: 에이전트에게 지시로 로드되거나, 테스트·린트·타입 검사를 끌 수 있는 파일
 HARNESS_NAMES = {
     "claude.md",

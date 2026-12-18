@@ -10,14 +10,14 @@ argument-hint: "[기능명]"
 대상: $ARGUMENTS
 
 ## 순서
-1. `src/<기능>/SPEC.md`의 **평가 기준**(지표·합격선)을 확인. 없으면 `spec` 스킬로 먼저 정한다
+1. `specs/<기능>/SPEC.md`의 **평가 기준**(지표·합격선)을 확인. 없으면 `spec` 스킬로 먼저 정한다
 2. **평가셋 먼저** — `tests/eval/<기능>.jsonl`: 한 줄에 `{"question", "expected", "source"}` (최소 10문항, 쉬운 것·어려운 것·답이 없는 것 포함)
 3. **채점기** — `tests/eval/test_<기능>_eval.py`, 테스트에 `@pytest.mark.eval`
    - 결정적 채점 우선: 정답 키워드 포함, 근거 문서 인용 여부, 형식
    - 필요할 때만 LLM 채점(LLM-as-judge), 채점 기준을 프롬프트에 명시
    - 전체 점수를 출력하고 합격선 미만이면 실패
 4. 실행: `python -m pytest -m eval -q` (API 키 `OPENAI_API_KEY`는 사용자가 환경변수로 등록. 없으면 건너뛰고 알린다)
-5. 결과(점수, 실패 문항)를 `src/<기능>/TODO.md` 리뷰 기록에 남긴다. 변경 전후 점수를 비교한다
+5. 결과(점수, 실패 문항)를 `specs/<기능>/TODO.md` 리뷰 기록에 남긴다. 변경 전후 점수를 비교한다
 
 ## 주의
 - `eval` 마커 테스트는 API 비용이 들어 **Stop 게이트에서 제외**된다 (pyproject `addopts = -m 'not eval'`). 이 스킬이 명시적으로 돌린다
