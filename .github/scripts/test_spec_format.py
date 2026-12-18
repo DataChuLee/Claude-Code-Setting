@@ -4,6 +4,8 @@ import io
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 import spec_format  # noqa: E402
 
@@ -134,6 +136,59 @@ def test_not_applicable_under_other_label_is_not_an_exception() -> None:
         assert found[:1] == [NO_EVAL], location
 
 
+def test_labeled_marker_followed_by_other_cell_is_not_an_exception() -> None:
+    # 후속2: 라벨 있는 표시 줄은 값이 `해당 없음 (하네스)`뿐이고 뒤엔 `—`·`:` 설명만 올 때 표시다.
+    # 다른 칸 값이 이어지면(`/`·`,`·`(하네스 아님)`) 표시가 아니다 (PR #33 리뷰 🟡)
+    for location in (
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스 아님) / agents\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스) / 백엔드 agents\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음, 백엔드 / agents\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 / agents\n",
+        # 공백 패턴이 줄바꿈을 넘으면 다음 줄(에이전트 칸)까지 표시로 지운다
+        "## 아키텍처 위치\n- 층·칸: 해당 없음\n- 층·칸: 백엔드 / agents\n",
+    ):
+        found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+        assert found[:1] == [NO_EVAL], location
+
+
+def test_harness_marker_variants_are_ok() -> None:
+    # 후속2: 괄호 안 콜론(`(하네스: …)`)·전각 괄호도 하네스 표시다 (오탐 fail closed 줄이기)
+    for location in (
+        "## 아키텍처 위치\n해당 없음 (하네스: .claude/agents/reviewer.md)\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음（하네스）— agents 문서\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스): .claude/agents 수정\n",
+        "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스) - agents 문서\n",
+    ):
+        assert spec_format.problems(_spec("1. a? 제안: b.", location=location)) == [], (
+            location
+        )
+
+
+# 알려진 한계 (HARNESS Phase 7 후속2). 고치면 strict xfail이 실패해서 알려 준다
+@pytest.mark.xfail(strict=True, reason="위치 절이 두 번이면 첫 절만 본다")
+def test_known_limit_second_location_section() -> None:
+    location = LOCATION + "\n## 아키텍처 위치 (추가)\n- 층·칸: 백엔드 / agents\n"
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
+
+
+@pytest.mark.xfail(strict=True, reason="코드 블록 안의 평가 기준 제목도 절로 센다")
+def test_known_limit_eval_heading_in_code_block() -> None:
+    location = (
+        "## 아키텍처 위치\n- 층·칸: 백엔드 / agents\n"
+        "```\n## 평가 기준\n- 지표: 예시\n```\n"
+    )
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
+
+
+@pytest.mark.xfail(strict=True, reason="표시 뒤 설명 안의 다른 칸 값은 세지 않는다")
+def test_known_limit_explanation_after_marker() -> None:
+    location = "## 아키텍처 위치\n- 층·칸: 해당 없음 — 사실은 백엔드 / agents\n"
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
+
+
 def test_question_section_ends_at_next_heading() -> None:
     body = _spec("1. 이름은? 제안: 그대로.") + "## 부록\n1. 이건 질문이 아니다\n"
     assert spec_format.problems(body) == []
@@ -165,3 +220,11 @@ def test_main_exit_codes(monkeypatch, capsys) -> None:  # type: ignore[no-untype
     assert "질문 1" in capsys.readouterr().out
     monkeypatch.setattr(sys, "stdin", io.StringIO(_spec("1. 이름은? 제안: 그대로.")))
     assert spec_format.main() == 0
+
+
+@pytest.mark.xfail(strict=True, reason="표시 괄호 안 설명의 다른 칸 값도 세지 않는다")
+def test_known_limit_explanation_inside_marker_parens() -> None:
+    # `(하네스: .claude/agents/…)`를 표시로 인정하는 대가 (후속2 리뷰 🟡)
+    location = "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스, 실은 백엔드 / agents)\n"
+    found = spec_format.problems(_spec("1. a? 제안: b.", location=location))
+    assert found[:1] == [NO_EVAL]
