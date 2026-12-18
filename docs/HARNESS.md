@@ -516,8 +516,8 @@ GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음
 |---|---|---|---|
 | 1 | docs만 바꾼 PR (이 절을 추가한 PR) | draft에서는 auto-merge가 "보류: 열린 Ready PR이 아니다 (draft·closed)"(리뷰 신호가 정상일 때 — 신호가 없으면 "보류: 검증된 리뷰 신호가 없다"가 먼저 나온다). Ready → 리뷰 재실행 → 🔴 없음 + `check` 통과 → github-actions가 head sha로 머지. 위험 LOW(8점) | ✅ PR #27: draft → "보류: 열린 Ready PR이 아니다 (draft·closed)" (run 성공, `risk:low`, 리뷰 둘째 줄 "LOW 8점"). Ready → "머지함: 위험 low 8점 · 전체 신호 green · CI passed", `merged_by: github-actions[bot]`, 머지 커밋 6e3e5b2 (auto-merge run 50198660702 · 50199410549) |
 | 2 | Ready 뒤 테스트가 깨진 커밋 (사람이 GitHub 웹에서 만든다 — 로컬 게이트는 우회하지 않는다) | `check` 실패 → "보류: CI failed …" 사유가 summary에 남고 머지되지 않음(리뷰가 깨진 테스트에 🔴를 주면 CI 전에 "전체 신호 red"로 먼저 보류). 확인 뒤 PR은 닫는다 | ✅ PR #28 (닫지 않고 포맷을 되돌려 머지): 소유자 웹 커밋 691262d → `check` 실패(`ruff format --check`). draft 중 첫 리뷰(run 50203760721)는 실패 — 댓글 명령을 `gh pr comment … && rm …`로 이어 붙여 allowedTools에 거부됨, 이어진 auto-merge run 50203891294는 skip (수정은 PR #29). Ready 뒤 리뷰 ✅(run 50206243484 — 같은 head·본문에 첫 리뷰는 ❌, 둘째는 ✅: 모델 판정이 흔들림) → auto-merge "보류: CI failed · 위험 medium 32점 · 전체 신호 orange" (run 50206435899), `merged: false`. CI만으로 보류되는 경로가 실전에서 분리됐다. 이후 PR #29 머지 → 다시 Ready → "머지함: 위험 low 8점 · 전체 신호 orange · CI passed" (auto-merge run 50208001333), `merged_by: github-actions[bot]`, 머지 커밋 eed04c0 |
-| 3 | `.claude/`를 바꾼 PR | 위험 HIGH(🔴) → Ready를 눌러도 보류, 사람이 머지 | |
-| 4 | Ready 뒤 소유자 `@claude` 댓글 | agent-fix가 에이전트 실행 전에 PR을 draft로 되돌리고 댓글을 남김 → 자동 머지 대상에서 빠짐 | |
+| 3 | `.claude/`를 바꾼 PR | 위험 HIGH(🔴) → Ready를 눌러도 보류, 사람이 머지 | ✅ PR #30 (`.claude/skills/ship/SKILL.md`): `risk:high`, 리뷰 둘째 줄 "HIGH 75점". draft → "보류: 열린 Ready PR이 아니다" (run 50208903272). Ready → "보류: 위험 high 75점 · 전체 신호 red (하네스·지침 경로 변경 +75)" (auto-merge run 50210146669). 에이전트 수정 뒤 다시 Ready에도 같은 보류 (run 50213209886). 소유자가 직접 머지 (1c0bcff) |
+| 4 | Ready 뒤 소유자 `@claude` 댓글 | agent-fix가 에이전트 실행 전에 PR을 draft로 되돌리고 댓글을 남김 → 자동 머지 대상에서 빠짐 | ✅ PR #30 (agent-fix run 50212190294): 댓글 10초 뒤 "수정 라운드 1/2" → 2초 뒤 "↩️ … draft로 되돌렸습니다", `draft: true`. git author `claude[bot]` 커밋 3488f67(REST `author.login`은 `github-actions[bot]`)은 요청한 한 줄만 수정. fix·ci·review job 모두 success. 에이전트 커밋 뒤 auto-merge run 없음(agent-fix 안의 리뷰는 workflow_call) |
 
 - 관찰 위치: 보류해도 `merge_gate.py gate`는 exit 0이라 run은 "성공"이다. 판정은 auto-merge run의 step summary 사유 문장으로 본다
 - Ready는 첫 리뷰가 끝난 뒤에 누른다: claude-review는 `cancel-in-progress`라 도중에 누르면 첫 run이 취소되고 auto-merge가 skip된다(ready_for_review run은 정상 판정되므로 잃는 것은 draft 보류 관찰뿐)
@@ -529,3 +529,14 @@ GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음
 - 한계: 문장은 모델이 따를 때만 효과가 있다. 안 따르면 여전히 `결과 확인`이 잡는다(머지로 이어지지는 않는다)
 - 확인: PR #29 머지 뒤 첫 리뷰(PR #28, run 50207827154)에서 `결과 확인`·`리뷰 신호 검증` 단계 모두 success
 - 관찰 (시나리오 2 설계): draft 중 첫 리뷰(run 50203760721)는 포맷 위반 커밋에 의도 🟢·🔴 0건인데도 "❌ 수정 후 재검토"를 냈다(merge_gate는 ❌를 red로 본다 — 그대로 Ready였다면 CI보다 리뷰 신호에서 먼저 보류). Ready 뒤 둘째 리뷰(run 50206243484, 댓글 7827669148)는 같은 head(691262d)·같은 본문에 ✅를 냈고(두 리뷰 모두 의도 🟢, 🔴 0건), auto-merge가 "보류: CI failed · 위험 medium 32점 · 전체 신호 orange"(run 50206435899)를 냈다 → 리뷰는 통과·CI만 실패하는 경로가 실전에서 분리됐다. 같은 diff에 리뷰 판정이 ❌와 ✅로 갈렸다는 점도 기록한다(모델 판정은 흔들린다 — 그래서 머지 조건은 CI와 위험 점수를 따로 본다)
+
+### 실전 확인 요약 — 2026-12-18
+- 네 시나리오 모두 기대대로 동작했다: LOW docs PR 자동 머지(#27·#28), CI 실패 보류(#28), HIGH 보류(#30), `@claude` 뒤 draft 복귀(#30). 자동 머지 주체는 항상 `github-actions[bot]`, HIGH는 항상 사람이 머지
+- 실전에서만 드러난 것
+  - 리뷰 에이전트가 이은 명령(`… && rm …`)으로 댓글을 못 달고 성공을 보고 → `결과 확인`이 잡음 → PR #29로 프롬프트·테스트 (실패 8)
+  - 같은 diff에 리뷰 판정이 ❌/✅로 갈림 → 머지 조건을 모델 판정 하나에 걸지 않고 CI·위험 점수를 따로 보는 설계가 맞다
+  - Ready를 리뷰 도중에 누르면 draft 보류 판정이 남지 않는다 → ship 스킬 문장 (PR #30)
+  - 에이전트(`claude[bot]`) 커밋은 GitHub의 워크플로 승인 대기에 걸려 필수 체크 `check`가 생기지 않는다 → 사람이 Ready를 다시 눌러야 머지할 수 있다(draft 복귀와 같은 방향의 안전장치). 승인 대기 run(ci·claude-review·qa, job 0개)이 남아 머지 상태가 `unstable`로 보였고, PR이 닫히자 failure로 끝났다(02:49 생성, 03:00:49 종료)
+  - agent-fix가 PR 본문을 고쳤다(`gh pr edit` 허용, "Last edited by github-actions[bot]"). 무엇을 고쳤는지는 확인하지 않았다
+- 남은 과제 (후속 후보, 이번에 고치지 않음)
+  - 성공한 run의 거부된 도구가 보이지 않는다: 시나리오 4의 fix·review 에이전트 모두 `permission_denials_count: 2`였는데, 진단 단계는 실패 시에만 돌아 무엇이 거부됐는지 남지 않았다(gate-log artifact도 이 세션 네트워크에서 받지 못함). 거부가 1건 이상이면 성공 run에서도 진단을 남기는 방안
