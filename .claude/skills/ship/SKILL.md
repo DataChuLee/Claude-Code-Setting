@@ -28,7 +28,7 @@ argument-hint: "[이슈번호]"
 5. **push** — `git push -u origin <브랜치>` (agent/* 외 브랜치·force push는 guard가 차단)
 6. **PR** — 이 브랜치 PR이 있으면(`gh pr view --json url`) `gh pr edit --body-file tmp/pr-body.md`,
    없으면 `gh pr create --draft --base main --title "<type: 요약>" --body-file tmp/pr-body.md`
-7. PR URL과 다음을 보고한다: "의도를 확인하고 Ready를 누르면 LOW·MEDIUM은 리뷰 🔴 없음 + CI 통과 시 자동 머지, HIGH는 사람이 머지"
+7. PR URL과 다음을 보고한다: "의도를 확인하고 Ready를 누르면 LOW·MEDIUM은 리뷰 🔴 없음 + CI 통과 시 자동 머지, HIGH는 사람이 머지. Ready는 첫 claude-review가 끝난 뒤에 누른다 (리뷰가 도는 중에 누르면 그 run이 취소돼 draft 보류 판정이 남지 않는다)"
 
 ## CI에서 (agent-build·agent-fix 워크플로)
 - `gh`는 PATH에 있고 `GH_TOKEN`으로 인증된다. 브랜치는 `agent/<이슈번호>-<요약>`
