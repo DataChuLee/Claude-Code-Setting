@@ -35,6 +35,11 @@ jobs:
         run: |
           set -o pipefail
           python examples/qa-demo/check_save.py --url http://127.0.0.1:4174/ --expect persistent --output qa-results/memo 2>&1 | tee qa-results/browser.log
+      - name: Test the capture tool with real Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          python -m pip install -e ".[dev,qa]"
+          python -m pytest -q -m browser tests
       - name: Upload QA evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

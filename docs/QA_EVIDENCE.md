@@ -10,9 +10,15 @@ python -m playwright install chromium
 python -m qa_evidence tmp/scenario.json --output tmp/evidence/run-01
 ```
 
-새 출력 폴더만 사용할 수 있다. `--output`을 생략하면 `tmp/evidence/` 아래 새 시각별 폴더를 만든다. Chromium은 각 촬영마다 새 세션을 사용하므로 기존 로그인·쿠키를 가져오지 않는다. 테스트 계정과 데이터만 사용한다. 비밀번호·이메일 입력란은 PNG에서 마스킹하지만, 다른 화면 영역의 개인정보는 자동 제거되지 않으므로 촬영 전후에 직접 확인한다. 단, "비밀번호 보기"로 글자가 드러난 입력란과 iframe 안의 입력란은 **마스킹되지 않는다**.
+새 출력 폴더만 사용할 수 있다. `--output`을 생략하면 `tmp/evidence/` 아래 새 시각별 폴더를 만든다. Chromium은 각 촬영마다 새 세션을 사용하므로 기존 로그인·쿠키를 가져오지 않는다. 테스트 계정과 데이터만 사용한다. 비밀번호·이메일 입력란은 PNG에서 마스킹하지만, 다른 화면 영역의 개인정보는 자동 제거되지 않으므로 촬영 전후에 직접 확인한다. iframe 안의 입력란과 "비밀번호 보기"로 글자가 드러난 입력란도 가린다. 처음부터 일반 텍스트 칸이거나 화면 본문에 다시 표시된 값은 가리지 못한다. "보기"를 먼저 누른 뒤 입력하는 순서와 closed shadow DOM도 가리지 못할 수 있으니, 비밀번호는 보기 전에 입력하고 PNG를 직접 확인한다.
 
-**접속 주소를 제한하지 않는다.** 설정에 적은 http(s) 주소는 내부망이나 클라우드 메타데이터 주소라도 열고, 리다이렉트도 따라간다. 다른 사람이나 에이전트가 만든 설정은 실행하기 전에 `url`을 직접 확인한다.
+**기본으로 내 PC(`localhost`, `127.0.0.1`, `::1`)만 연다.** 다른 서비스는 실행할 때 호스트를 직접 허용한다. 여러 개면 옵션을 반복한다. 포트는 구분하지 않는다.
+
+```powershell
+python -m qa_evidence tmp/scenario.json --allow-host staging.example.com
+```
+
+허용하지 않은 주소이거나 리다이렉트·클릭으로 그런 주소로 넘어가면 `host_not_allowed`로 중단하고 이미지를 남기지 않는다. 다른 사람이나 에이전트가 만든 설정은 `url`을 확인한 뒤 허용한다. 이동 요청 자체와 새 창, 허용한 페이지가 부르는 이미지·스크립트·iframe은 막지 않는다.
 
 ## 시나리오 작성
 
@@ -61,7 +67,7 @@ python -m qa_evidence tmp/scenario.json --output tmp/evidence/run-01
 | `fill` | 입력란의 `label`, 테스트 입력 `value` |
 | `click` | 접근성 `role`, 버튼·링크 등의 `name` |
 | `reload` | 추가 항목 없음 |
-| `expect_text` | 정확히 일치하는 텍스트 `text`가 표시될 때까지 검사 |
+| `expect_text` | 정확히 일치하는 텍스트 `text`가 한 곳 이상 표시될 때까지 검사 |
 
 첫 실패 이후 같은 화면의 후속 동작은 중단한다. 이후 `after` 촬영은 별도로 진행한다. 화면 크기·동작·입력·검사 정의가 모두 같아야 설정상 비교 가능하다. URL 차이는 `allow_url_difference: true`인 경우에만 허용하며 보고서에서 주소와 버전을 표시한다. 데이터·서버 환경까지 동일하다고 보장하지 않는다.
 
@@ -75,7 +81,7 @@ python -m qa_evidence tmp/scenario.json --output tmp/evidence/run-01
 | `pr-evidence.md` | 촬영한 화면과 전후 비교 조건·검사를 설명하는 로컬 증거 초안 |
 | `attachments.json` | 실제 이미지 파일 목록. `issue`와 `pr`별 첨부 대상을 구분 |
 
-사용자가 입력한 서비스 버전·설명과 도구 관찰값은 구분한다. 재현 동작·대상·기대 텍스트와 단계별 상태는 JSON·본문에 남긴다. 입력 `value`는 제외하고 기대 텍스트 등에 들어간 같은 값도 대체한다. URL 쿼리·fragment와 상세 예외 메시지는 저장하지 않는다. 경로·설명 등 나머지 입력에도 민감정보를 넣지 않는다.
+사용자가 입력한 서비스 버전·설명과 도구 관찰값은 구분한다. 재현 동작·대상·기대 텍스트와 단계별 상태는 JSON·본문에 남긴다. 입력 `value`는 제외하고 기대 텍스트 등에 들어간 같은 값도 대소문자·공백 차이를 무시하고 대체한다. 3자 이하의 짧은 값은 단어로 떨어져 있을 때만 대체한다. URL 쿼리·fragment와 상세 예외 메시지는 저장하지 않는다. 경로·설명 등 나머지 입력에도 민감정보를 넣지 않는다.
 
 - 종료 코드 `0`: 지정한 실행과 촬영 완료. 검사가 없었다면 기능 성공을 뜻하지 않는다.
 - 종료 코드 `1`: 동작·검사·브라우저·촬영 중 실패. 수정 전 오류를 재현한 경우에도 실패 코드를 유지한다. 기록에서 각 촬영 결과를 따로 확인한다.
@@ -102,9 +108,9 @@ Markdown의 `./before.png`는 본문 파일 폴더 기준이다. 본문을 다�
 
 ```powershell
 python -m pytest tests/test_qa_evidence.py tests/test_qa_evidence_cli.py
-python -m pytest -m browser tests/test_qa_evidence_browser.py
+python -m pytest -m browser tests
 ```
 
-기본 검사는 브라우저 없이 실행한다. `browser` 검사는 Chromium으로 로컬 합성 데이터 화면을 열어 저장 실패/수정 후 유지 상태와 실제 PNG 생성을 확인한다. 실제 서비스나 GitHub 업로드 성공을 검증하는 테스트는 아니다.
+기본 검사는 브라우저 없이 실행한다. `browser` 검사는 Chromium으로 로컬 합성 데이터 화면을 열어 저장 실패/수정 후 유지 상태, 실제 PNG 생성과 마스킹, 주소 제한을 확인한다. PR에서는 `qa` 워크플로가 실행한다. 실제 서비스나 GitHub 업로드 성공을 검증하는 테스트는 아니다.
 
 참고: [Playwright 촬영](https://playwright.dev/python/docs/screenshots), [GitHub CLI 첨부](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli).
