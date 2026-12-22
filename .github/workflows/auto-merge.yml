@@ -1,7 +1,7 @@
 # 자동 머지 (Phase 6, pr-review-lite 방식): draft가 아닌 PR을 claude-review가 끝낸 뒤 판정한다.
 # 로컬에서 올린 PR은 처음부터 일반 PR이고, CI가 만든 PR은 사람이 Ready를 눌러야 대상이 된다.
 # 판정·머지는 기본 브랜치의 merge_gate.py가 한다 — PR head 코드는 checkout도 실행도 하지 않는다.
-# 조건: 같은 저장소 · 기본 브랜치 대상 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 리뷰한 제목·본문·대상 그대로 · 그 뒤 새 리뷰 없음 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · 필수 체크 check 포함 CI 통과
+# 조건: merge_gate.py 맨 위 설명, 사람이 읽는 설명은 docs/HARNESS_ARCHITECTURE.md의 "자동 머지 조건"
 name: auto-merge
 on:
   workflow_run:

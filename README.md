@@ -82,11 +82,9 @@ PR에 "@claude 반영해줘"  → draft로 되돌림 → 지적 반영 → push 
 - 로컬에서 올린 일반 PR → ci·claude-review → auto-merge 판정
 - 이슈 라벨로 만든 draft PR → 사람이 **Ready for review** → ci·claude-review → auto-merge 판정
 
-판정과 멈춤:
-- `merge_gate.py`가 머지한다: 같은 저장소 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 리뷰한 제목·본문·대상 브랜치 그대로 · 그 뒤 새 리뷰 없음 · 대상이 기본 브랜치 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · CI 통과. 하나라도 어긋나면 보류하고 이유를 job 요약에 남긴다
-- `.claude/`·`.github/`·`REVIEW.md`·`docs/PLAN.md`·`docs/ARCHITECTURE.md`, 그리고 어느 폴더든 `CLAUDE.md`·`AGENTS.md`·`conftest.py`·pytest/mypy/ruff 설정·의존성·빌드 파일을 바꾼 PR은 HIGH로 고정 → 항상 사람이 머지 (전체 목록은 `risk_score.py`)
-- CI가 일시 오류로 실패해 멈췄으면(PR에 댓글이 달린다) CI를 다시 통과시킨 뒤 그 auto-merge 실행을 Re-run 한다. 새 커밋을 올리면 저절로 다시 판정한다
-- 자동 머지를 멈추려면 PR을 draft로 바꾼다 (Convert to draft)
+판정 조건, HIGH가 되는 변경, 멈추고 다시 시작하는 방법은 [자동 머지 조건](docs/HARNESS_ARCHITECTURE.md#자동-머지-조건)에 있다.
+
+알아둘 것:
 - `@claude` 수정을 돌리면 agent-fix가 PR을 draft로 되돌린다. 수정분을 보고 다시 Ready
 - 저장소 설정(직접): Ruleset의 **Require a pull request before merging**에서 필요한 승인 수가 1 이상이면 `GITHUB_TOKEN` 머지가 막힌다(자동 머지를 쓰려면 0). 필수 체크 `check`는 위 5번대로 켜 둔다 — merge_gate도 `check`가 없으면 보류하지만 GitHub 쪽 마지막 방어선이다. `GITHUB_TOKEN`으로 한 머지는 main의 push 워크플로를 새로 시작하지 않는다
 
