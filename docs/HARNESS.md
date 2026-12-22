@@ -168,7 +168,7 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 
 ### 만든 것
 - `.claude/skills/ship/SKILL.md` — 브랜치 확인 → (commit) → 검사 재실행 → 본문 작성 → push → draft PR (있으면 본문 갱신)
-- `.github/pull_request_template.md` — 당시 양식은 6개 항목: 변경 이유(이슈) · 핵심 변경 · 테스트와 결과 · 확인 못 한 부분 · 위험 지점 · 리뷰 지적과 반영. 현재 작성 기준은 아래 2026-11-06 개선 기록을 따른다
+- `.github/pull_request_template.md` — 당시 양식은 6개 항목: 변경 이유(이슈) · 핵심 변경 · 테스트와 결과 · 확인 못 한 부분 · 위험 지점 · 리뷰 지적과 반영. 현재 작성 기준은 맨 아래 2026-12-22 기록을 따른다
 - guard: push 대상은 `agent/*`만, `gh pr create`는 `--draft`/`-d` 필수
 - gate: 리뷰가 끝날 때마다 `gate-log.jsonl`에 `review-approved|review-rejected` + 보고서 기록
 
