@@ -4,7 +4,9 @@ AI-Native 개발 하네스. 전체 계획 @../docs/PLAN.md · 설계 기록 docs
 (프로젝트별 내용은 루트 `CLAUDE.md`, 기능별 내용은 `specs/<기능>/`)
 
 ## 작업 흐름 — 프로젝트 스킬을 우선 사용 (전역 superpowers 등보다 먼저)
-의도(자연어·이슈) → `spec`(사람 승인) → `tdd` (+LLM 기능은 `eval`) → `review` → `commit` → `ship`(draft PR)
+이슈·PR 제목/본문 및 요구사항 댓글 작성·수정은 `github-writing`의 표현·표·증거 기준을 적용한다.
+화면 캡처·기능 재현 증거는 `qa-evidence` 스킬과 `docs/QA_EVIDENCE.md`를 따른다. 촬영·검사·업로드 성공을 구분한다.
+의도(자연어·이슈) → `spec`(사람 승인) → `tdd` (+LLM 기능은 `eval`) → `review` → `commit` → `agent-ship`(draft PR)
 - 사람 승인 지점: SPEC 승인, PR Ready 전환(LOW·MEDIUM은 이후 auto-merge, HIGH는 사람이 머지), 게이트 에스컬레이션(`/gate-reset`)
 - 리뷰 규칙 `REVIEW.md` (기본 브랜치 판을 쓴다) · 순서: 의도 → 필요성 → 설계 → 코드 → 테스트 · 위험 등급 `.github/scripts/risk_score.py`
 - 기능 문서: `specs/<기능>/SPEC.md`(아키텍처 위치 포함) · `DESIGN.md` · `TODO.md` (템플릿 `.claude/templates/`)

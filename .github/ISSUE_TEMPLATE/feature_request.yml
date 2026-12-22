@@ -1,0 +1,39 @@
+name: 기능·개선 요청
+description: 현재 불편과 원하는 결과를 기록합니다.
+title: "[기능·개선] "
+body:
+  - type: markdown
+    attributes:
+      value: "구현 방법보다 해결하려는 불편과 원하는 결과를 설명해주세요. 아직 결정하지 않은 내용은 '제안' 또는 '확인 필요'로 표시해주세요."
+  - type: textarea
+    id: problem
+    attributes:
+      label: 현재 어떤 점이 불편한가요?
+      placeholder: 파일 크기가 바이트 숫자로만 표시되어 크기를 바로 파악하기 어렵습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: desired
+    attributes:
+      label: 원하는 결과
+      description: 구체적인 예시를 적어주세요. 비교할 수 있으면 표를 사용해주세요.
+      placeholder: "1536바이트를 1.5 KB처럼 표시하고 싶습니다.\n\n| 현재 | 변경 후 |\n|---|---|\n| 1536바이트 | 1.5 KB |"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건
+      description: 검증 가능한 조건을 체크리스트로 적어주세요. 제안한 조건은 승인 전 제안임을 밝혀주세요.
+      placeholder: "제안 — 승인 전\n- [ ] 1536을 입력하면 1.5 KB로 표시된다."
+  - type: textarea
+    id: excluded
+    attributes:
+      label: 이번에 하지 않을 것
+      placeholder: 단위 문자열을 다시 바이트 수로 바꾸는 기능은 제외합니다.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 참고 자료와 확인할 사항
+      description: 확보한 캡처·로그·관련 이슈 링크가 있으면 설명과 함께 첨부해주세요. 자료가 없거나 불필요하면 이유를 적어주세요.
+      placeholder: "참고 자료: 해당 없음 — 새 기능 요청\n확인 필요: 단위 계산 기준과 반올림 방식"

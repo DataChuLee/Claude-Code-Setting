@@ -95,7 +95,7 @@ def test_no_files_is_low_zero() -> None:
         ".claude/hooks/guard.py",  # 원본: MEDIUM 32
         ".claude/settings.json",
         ".claude/agents/reviewer.md",  # 원본: .md → LOW
-        ".claude/skills/ship/SKILL.md",
+        ".claude/skills/agent-ship/SKILL.md",
         ".claude/CLAUDE.md",
         ".github/scripts/test_workflows.py",
         ".github/pull_request_template.md",

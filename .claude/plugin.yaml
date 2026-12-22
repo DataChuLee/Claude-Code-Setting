@@ -17,7 +17,9 @@ components:
     - skills/review
     - skills/doc
     - skills/commit
-    - skills/ship             # push + draft PR
+    - skills/agent-ship       # push + draft PR
+    - skills/github-writing   # 이슈·PR 글 작성 기준
+    - skills/qa-evidence      # 화면 촬영·재현 증거
     - skills/scaffold
     - skills/api-conventions
     - skills/code-quality
@@ -29,7 +31,7 @@ components:
     - hooks/guard.py          # 위험 명령·시크릿·리뷰 없는 커밋 차단
     - hooks/gate.py           # Stop 게이트·PostToolUse ruff·SubagentHandback 리뷰 기록·/gate-reset
   github:
-    - ../.github/pull_request_template.md   # PR 본문 6개 항목 (ship이 채움)
+    - ../.github/pull_request_template.md   # PR 본문: 변경 이유·Test plan 필수, 나머지는 해당할 때만 (agent-ship이 채움)
     - ../.github/workflows/ci.yml           # pytest·ruff·mypy·actionlint
     - ../.github/workflows/agent-spec.yml   # 라벨 agent:spec → SPEC 댓글
     - ../.github/workflows/agent-build.yml  # 라벨 agent:build → draft PR → ci·review

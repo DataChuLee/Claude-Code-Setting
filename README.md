@@ -23,14 +23,16 @@ AI-Native Development 하네스 템플릿 (Python).
 │   ├── review/               ← reviewer 에이전트로 리뷰 → TODO.md 기록
 │   ├── doc/                  ← docstring·README·API 문서
 │   ├── commit/               ← ruff + pytest + 로컬 커밋 (push 안 함)
-│   ├── ship/                 ← agent/* 브랜치 push → draft PR (Ready는 사람, 머지는 사람 또는 auto-merge)
+│   ├── agent-ship/           ← agent/* 브랜치 push → draft PR (Ready는 사람, 머지는 사람 또는 auto-merge)
+│   ├── github-writing/       ← 이슈 종류·PR 변경 규모에 맞는 설명, 표·증거 작성 기준
+│   ├── qa-evidence/          ← 웹 화면 촬영·기능 재현 증거와 GitHub 첨부 절차
 │   ├── scaffold/             ← 새 프로젝트 뼈대
 │   ├── api-conventions/      ← REST API 규칙 (참고 지식)
 │   └── code-quality/         ← ruff 기준 (참고 지식)
 ├── agents/
 │   ├── builder.md            ← 설계 + 테스트 먼저 작성
 │   └── reviewer.md           ← 리뷰 + 문서화
-└── templates/                ← CLAUDE.md, FEATURE_SPEC/CLAUDE/TODO.md
+└── templates/                ← CLAUDE.md, FEATURE_SPEC/DESIGN/TODO.md
 ```
 
 ## 새 프로젝트 시작
@@ -46,8 +48,15 @@ rm -rf .git && git init
 "my-project 프로젝트 세팅해줘"        → scaffold
 "문서 검색 기능 만들어줘"             → tdd (SPEC 초안 → 승인 → 테스트 → 구현)
 "리뷰해줘" / "문서화해줘" / "커밋해줘" → review / doc / commit
-"PR 올려줘"                          → ship (draft PR, 본문은 .github/pull_request_template.md)
+"PR 올려줘"                          → agent-ship (draft PR, 본문은 .github/pull_request_template.md)
 ```
+
+## 화면 캡처 증거
+
+`qa-evidence` 스킬은 지정한 웹 동작을 재현하고 오류·수정 후 PNG와 이슈·PR용 로컬 초안을 만든다.
+선택 기능 설치·설정·실제 GitHub 첨부 방법은 [화면 증거 사용법](docs/QA_EVIDENCE.md)을 따른다.
+촬영 성공과 기능 검사 통과는 별개이며, 테스트 자료는 자동 게시하지 않는다.
+직접 조작할 수 있는 [메모 저장 프론트 데모](examples/qa-demo/README.md)에서 오류·수정 버전을 실행하고 캡처 결과를 비교할 수 있다.
 
 ## GitHub 루프 (Phase 4)
 
