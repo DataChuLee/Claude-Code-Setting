@@ -1,0 +1,42 @@
+name: 버그 신고
+description: 발생한 문제와 재현 방법을 기록합니다.
+title: "[버그] "
+body:
+  - type: markdown
+    attributes:
+      value: "문제와 영향을 먼저 설명해주세요. 모르는 정보는 추측하지 말고 '확인 필요'로 적어주세요. 인증 정보와 개인정보는 제외해주세요."
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 문제가 있나요?
+      description: 누가 어떤 상황에서 불편을 겪는지 설명해주세요.
+      placeholder: 저장 완료 메시지는 나오지만 새로고침하면 입력한 내용이 사라집니다.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 재현 방법과 환경
+      description: 실행 순서와 버전·브라우저 등 필요한 조건을 적어주세요. 재현하지 못했다면 그 사실을 적어주세요.
+      placeholder: "1. 내용을 입력합니다.\n2. 저장을 누릅니다.\n3. 새로고침합니다.\n환경: 확인 필요"
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 기대한 결과와 실제 결과
+      value: "| 기대한 결과 | 실제 결과 |\n|---|---|\n| | |"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건
+      description: 해결 여부를 확인할 수 있는 조건을 적어주세요. 모르면 '확인 필요'로 남겨주세요.
+      placeholder: "- [ ] 저장 후 새로고침해도 내용이 유지된다."
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 증거와 확인하지 못한 부분
+      description: 캡처·영상에는 설명과 촬영 조건을 붙여주세요. API 응답·실행 명령·로그는 텍스트로 적어주세요. 증거가 없으면 이유를 남겨주세요.
+      placeholder: "증거: 미확보 — 재현 환경 확인 필요\n미확인 사항: 다른 브라우저에서도 발생하는지"

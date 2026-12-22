@@ -1,0 +1,37 @@
+{
+  "title": "메모 저장 후 새로고침 결과 비교",
+  "version": "Fieldnotes 로컬 데모",
+  "viewport": {"width": 1280, "height": 1000},
+  "timeout_ms": 5000,
+  "allow_url_difference": true,
+  "captures": [
+    {
+      "phase": "before",
+      "url": "http://127.0.0.1:4173/broken/",
+      "version": "오류 재현 버전",
+      "description": "저장 안내 후 새로고침하면 메모가 사라지는 화면",
+      "steps": [
+        {"action": "click", "role": "button", "name": "테스트 데이터 초기화"},
+        {"action": "fill", "label": "메모 내용", "value": "오늘은 캡처 증거를 확인합니다."},
+        {"action": "click", "role": "button", "name": "메모 저장"},
+        {"action": "expect_text", "text": "메모가 저장되었습니다."},
+        {"action": "reload"},
+        {"action": "expect_text", "text": "오늘은 캡처 증거를 확인합니다."}
+      ]
+    },
+    {
+      "phase": "after",
+      "url": "http://127.0.0.1:4173/fixed/",
+      "version": "수정 버전",
+      "description": "같은 동작 후 저장한 메모가 유지되는 화면",
+      "steps": [
+        {"action": "click", "role": "button", "name": "테스트 데이터 초기화"},
+        {"action": "fill", "label": "메모 내용", "value": "오늘은 캡처 증거를 확인합니다."},
+        {"action": "click", "role": "button", "name": "메모 저장"},
+        {"action": "expect_text", "text": "메모가 저장되었습니다."},
+        {"action": "reload"},
+        {"action": "expect_text", "text": "오늘은 캡처 증거를 확인합니다."}
+      ]
+    }
+  ]
+}
