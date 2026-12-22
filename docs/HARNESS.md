@@ -221,7 +221,7 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 ### 만든 것
 | 워크플로 | 트리거 | 하는 일 | 권한 |
 |---|---|---|---|
-| `ci.yml` | `pull_request`, `workflow_call(pr)` | pytest·ruff·format·mypy, PR 500줄 상한 | contents·PR 읽기 |
+| `ci.yml` | `pull_request`, `workflow_call(pr)` | pytest·ruff·format·mypy, PR 500줄 상한(Phase 6에서 제거) | contents·PR 읽기 (Phase 6: contents 읽기만) |
 | `agent-spec.yml` | 소유자가 `agent:spec` 라벨 | SPEC 초안을 이슈 댓글로 (표식 `<!-- agent-spec -->`) | issues 쓰기 |
 | `agent-build.yml` | 소유자가 `agent:build` 라벨 | tdd → 게이트 → reviewer → commit → ship, 그다음 ci·review 호출 | contents·PR·issues 쓰기 |
 | `claude-review.yml` | `pull_request`(소유자·같은 저장소), `workflow_call(pr)` | 리뷰 댓글 하나 (`<!-- claude-review -->`) | contents 읽기, PR 댓글 |
@@ -465,3 +465,183 @@ PLAN.md 진행 규칙 4에 따라 Phase마다 누적한다.
 - 기본 4173 주소에서 설치된 CLI로 scenario.json을 실행했다. 수정 전은 저장 안내 검사 통과 후 유지 검사 실패, 수정 후는 두 검사 통과. 전체 종료 코드는 예상대로 1이다. 생성한 before/after PNG를 직접 확인했다.
 - 결과는 gitignore 대상 `tmp/evidence/frontend-demo-20261106/`. 원본 실행 기록과 자동 생성한 증거 설명 외에 사람이 읽을 이슈·PR 본문 초안도 같은 폴더에 작성했다. GitHub 게시·첨부는 수행하지 않았다.
 - 읽기 전용 독립 리뷰에서 추가 필수 수정사항 없이 승인 가능 판정. 브라우저 결과는 구현 측의 실제 실행 기록이며 정적 리뷰만으로 실행 성공을 주장하지 않았다.
+
+## Phase 6. 리뷰의 초점과 자동 머지 — 2026-12-14
+참고: 실밸개발자 「리뷰가 병목이다」(AI 시대의 병목 2편), `jha0313/skills_repo`의 pr-review-lite(MIT). 1편(into, 이해·퀴즈·시각화)은 매번 자동으로 돌면 불편해서 들이지 않았다(사용자 결정).
+
+### 만든 것
+- `REVIEW.md`: 규칙 R-01~R-09(LEARNING 패턴 표·HARNESS 실패에서), 검사 명령, 위험 경로, 지난 PR 위험 재계산
+- `.claude/agents/reviewer.md`: 리뷰 순서(의도 → 필요성 → 설계 → 코드 → 테스트), 규칙 ID 지적, 신호 표. 마지막 판정 줄은 그대로(gate.py)
+- `.github/scripts/risk_score.py`: pr-review-lite `score()` 이식 + 하네스·지침 경로 HIGH 고정
+- `.github/scripts/merge_gate.py`: `validate`(claude-review가 모델 신호 검사) · `gate`(auto-merge가 판정·머지)
+- `.github/workflows/auto-merge.yml`: claude-review 완료(`workflow_run`) → 기본 브랜치의 merge_gate만 실행
+- `claude-review.yml`: 기본 브랜치 REVIEW.md 사본, `risk:*` 라벨, `review-signal.json` 검증 → artifact
+- `agent-fix.yml`: 에이전트 수정 전에 PR을 draft로 되돌림
+- PR 템플릿: 위험 등급, Test plan(재현 명령)
+
+### 설계
+- **원본과 같은 머지 조건**: 전체 신호(위험·의도·설계·테스트·지적 중 최고)가 🔴가 아니고 CI가 통과하면 머지. HIGH 위험 = 🔴라서 HIGH는 자동 머지되지 않는다(원본 `RISK_SIGNALS`)
+- **원본과 다른 점과 이유**
+  - 리뷰 엔진: Codex(OpenAI 키) 대신 기존 Claude 리뷰 — 키를 하나 더 두지 않는다(사용자 결정)
+  - 리뷰 신호 필수: 원본은 키가 없으면 위험 점수와 CI만으로 머지한다. 우리는 검증된 신호가 없으면 보류
+  - 하네스 경로 HIGH 고정: 원본 점수로는 guard.py·settings.json이 MEDIUM, test_guard.py(“test”)·reviewer.md·REVIEW.md(.md)가 LOW → 안전 장치를 약하게 하는 PR이 자동 머지될 수 있었다(계획 리뷰 발견 1)
+  - Ready 단계: 원본은 PR을 만들지 않고 열린 PR이면 바로 판정한다. 우리 에이전트는 draft로 올리고, 사람이 Ready를 누른 PR만 판정 대상(사용자 결정). 에이전트 수정이 들어오면 draft로 되돌린다(발견 3)
+  - fork PR 제외 (원본은 `pull_request_target`이라 fork PR도 대상)
+- **모델은 신호만, 머지는 코드가** (LEARNING: 안전 조건을 모델 순종에 맡기지 않음)
+  - 모델은 `review-signal.json`(등급·지적 수)만 쓴다. `run:` 단계가 모양·head 커밋(git rev-parse HEAD)·댓글의 판정 줄을 검사한다. 댓글 판정 줄이 ❌(gate.py와 같은 규칙: 정확한 `✅ 승인`만 승인)이면 신호가 초록이어도 🔴. 등급·지적 수 자체는 댓글과 대조하지 않는다
+  - CI 통과는 필수 체크 `check`(ci job)가 있어야 인정한다. 다른 체크 하나만 성공해도 통과로 보던 원본 규칙의 구멍을 막았다
+  - 신호는 댓글이 아니라 artifact로 넘긴다. 댓글은 누구나 쓸 수 있다(발견 4)
+  - auto-merge job은 PR head를 checkout하지 않는다. 기본 브랜치의 merge_gate만 실행한다. 쓰기 권한(`contents: write`)은 이 job에만
+  - 머지 직전에 PR을 다시 읽어 open·draft·head·base를 재확인하고, `sha`를 고정해 머지한다(원본과 같음)
+- **REVIEW.md는 기본 브랜치 판**: PR이 고친 규칙으로 그 PR을 리뷰하지 않는다(원본 `read_rules(base sha)`, 발견 2)
+- **위험 등급은 모델이 추정하지 않는다**: ship은 등급 칸을 비워 두고 claude-review가 계산해 라벨과 리뷰 둘째 줄에 남긴다
+- 지난 PR 19개를 새 점수로 다시 매기니 14개가 HIGH였다 → 지금까지의 하네스 작업은 계속 사람이 머지하게 된다. 자동 머지는 주로 `src/`·`tests/`·`docs/` 작업에 해당
+
+### 검증
+- 테스트를 먼저 썼다. 빨간불 확인: risk_score는 구현 전 import 실패, 워크플로는 바꾸기 전 판에서 새 구조 테스트 4개 실패(stash로 확인). merge_gate는 테스트를 먼저 썼지만 구현 전 실행은 건너뛰었다
+  - `test_risk_score.py`: 원본 점수 재현, 하네스 경로 12개 HIGH(발견 1 회귀), 이름 바꾼 하네스 파일, 경계 점수
+  - `test_merge_gate.py`: 보류 — 신호 없음·모양 불량·다른 head·🔴·HIGH·draft·fork·closed·CI 실패·CI 대기 후 실패·대기 시간 초과·머지 직전 head 변경·draft 복귀. 머지 — 🟠 + CI 성공 시 `sha` 고정 호출. GitHub 거절 → 오류
+  - `test_workflows.py`: auto-merge가 PR head를 checkout하지 않음, 머지는 merge_gate로만, claude-review 권한 그대로, agent-fix가 에이전트 전에 draft로 되돌림, claude-review가 base REVIEW.md와 새 신호 파일을 씀
+- 실전(아직 안 함): ① docs만 바꾼 PR → Ready → 자동 머지 ② 테스트를 깨뜨린 PR → 보류 ③ `.claude/` 변경 PR → HIGH, 보류 ④ Ready 뒤 `@claude` → draft 복귀. **이 PR 자체는 기본 브랜치에 merge_gate가 없어 신호가 생기지 않으므로 자동 머지되지 않는다(부트스트랩)**
+
+### 실패와 해결 (reviewer 1차 ❌)
+1. **판정 줄 파싱이 gate.py보다 느슨했다**: `"✅" in line`을 먼저 봐서 `✅ 승인 / ❌ 수정 후 재검토`(템플릿 그대로)나 `❌ … (✅ 아님)`이 approve가 됐다 → gate.py `_approved`와 같은 규칙으로, test_gate의 표를 test_merge_gate에도 넣었다. 같은 규칙을 두 곳에 두는 이유: auto-merge 쪽은 `.claude/hooks`를 받지 않는다(sparse checkout)
+2. **CI 체크가 아예 없으면 통과**: 원본 `ci_status`는 성공한 체크가 하나라도 있으면 passed다. ci가 안 돌면 claude-review의 `review` 체크 하나로 머지될 수 있었다 → `--require check`. `--exclude merge`는 뺐다(workflow_run job의 체크는 기본 브랜치 커밋에 붙어 PR head에 없다)
+3. **하위 폴더 CLAUDE.md·conftest.py·pytest 설정이 LOW·MEDIUM**: 지시로 로드되는 파일, 검사를 끌 수 있는 파일이 자동 머지 대상이었다 → 파일 이름 기준 HIGH
+4. **새로 만든 R-08을 같은 변경이 어김**: ship·PR 템플릿의 "워크플로가 계산한다"에 "직접 실행하지 않는다"를 붙였다
+- 교훈: 원본을 이식할 때 원본의 "통과" 조건이 우리 위협 모델에서도 fail closed인지 따로 본다. 원본은 사람이 PR을 여는 저장소를 전제로 한다
+
+### 실패와 해결 (reviewer 2차 ❌)
+5. **실패 알림이 동작하지 않았다**: `merge_gate.py gate … | tee`를 `shell:` 없이 썼다. 이때 기본 셸은 `bash -e`라 pipefail이 없다(`shell: bash`를 지정해야 `-eo pipefail`). 그래서 머지 거절(RuntimeError)이 나도 단계가 성공으로 끝나 `if: failure()` 알림이 돌지 않았다. claude-review의 위험 등급 단계도 같아서, 파일 목록 API가 실패하면 빈 목록 → `risk:low` 라벨이 붙었다(merge_gate는 다시 계산하므로 머지 안전성은 유지) → 두 단계에 `shell: bash`, 구조 테스트 `test_piped_steps_fail_on_any_command`·`test_review_risk_step_fails_on_api_error`. 기존 워크플로의 `gh api … | jq > comments.json` 같은 파이프도 같은 성질이다(뒤 단계가 빈 입력으로 실패해 드러나므로 이번에는 손대지 않음)
+6. 같은 판정 규칙이 gate.py와 merge_gate.py 두 곳에 있다 → 같은 표를 두 함수에 모두 돌리는 드리프트 테스트 `test_verdict_rule_matches_local_gate`. 필수 체크가 skipped·neutral이면 통과로 보지 않는다
+- LEARNING: "파이프 뒤 실패가 사라짐"은 1회 발생. 새 패턴으로 기록하고, 이번에 구조 테스트까지 걸었다
+
+### 알려진 한계
+- ~~PR 크기~~: 해소. 아래 "PR 크기 상한 제거" 참고
+- `risk_score`의 문서·테스트 판정은 원본 그대로 경로 조각으로 본다. `src/app/spec_runner.py`, `src/auth/test_utils.py`도 LOW다(민감 경로 판정도 건너뜀)
+- 판정 줄 `✅ 승인 불가`는 gate.py와 같이 승인으로 읽힌다(두 곳 규칙 일치를 택함)
+- 의도 신호는 리뷰 시점의 PR 본문으로 판단한다. 이후 본문만 바꾸면(`edited`) 다시 리뷰하지 않는다
+- 의존성·빌드 파일(`requirements*.txt`, `.pre-commit-config.yaml`, `Dockerfile`, `Makefile`)은 MEDIUM이라 자동 머지 대상이다(공급망 변경을 사람이 보게 할지는 실전 뒤 결정)
+- **PLAN.md "절대 하지 말 것"이 바뀌었다**: "자동 머지"가 "에이전트가 직접 머지하는 것"으로 바뀌었다. 사용자 결정(2026-12-14)이지만 사용자가 정한 금지 규칙을 완화하는 변경이라 PR에서 사람이 확인할 위험 지점이다
+- 신호의 내용(의도·설계·테스트 등급)은 모델의 판단이다. 프롬프트 주입된 diff가 모델을 속여 전부 🟢를 받게 할 수 있다. 막는 것은 위험 점수(하네스 경로 HIGH)와 사람의 Ready 클릭뿐이다
+- `GITHUB_TOKEN` 머지는 Ruleset의 승인 필수 설정에 막힌다(저장소 설정은 사용자 몫). 그 머지는 main의 push 워크플로를 시작하지 않는다
+- reviewer의 순서·신호 표는 문장(지침)이다. 로컬 gate는 판정 줄만 강제한다
+
+### PR 크기 상한 제거 — 2026-12-14 (사용자 결정)
+- Phase 6 변경이 약 1000줄이라 ci의 "PR 크기"(500줄)에 걸렸다. PLAN Phase 4의 요구 "PR 크기 제한"을 하네스가 500줄 하드 실패로 구현한 것이다. 사용자 결정으로 하드 상한을 없앴다
+- 이유: GitHub 저장소 설정에는 없는 규칙이다. Phase 6부터 "사람이 얼마나 볼지"는 위험 등급이 정한다. `risk_score.py`가 200줄 초과 +12, 10파일 초과 +10을 이미 더한다 → 큰 PR은 실패 대신 점수로 반영
+- 삭제: ci.yml의 단계와 `MAX_CHANGED_LINES`, agent-build 프롬프트·ship 스킬의 500줄 안내, plugin.yaml 주석
+- 되살아나지 않게: `test_ci_has_no_hard_pr_size_limit` (수정 전 빨간불 확인)
+- 대가 (수치): 크기 가산은 최대 +22라 크기만으로는 HIGH(70)가 되지 않는다. 일반 src 큰 PR = 32+12+10 = 54 MEDIUM → 사람이 Ready를 누르면 리뷰 🔴 없음 + CI 통과로 자동 머지된다. 문서만 큰 PR = 30 MEDIUM. patch가 생략된 파일이 있으면 +24로 HIGH(78). 즉 크기 때문에 사람이 머지하게 되는 경우는 사실상 없고, 큰 PR을 볼지는 Ready를 누르는 사람이 정한다
+- 같이 정리: ci의 `pull-requests: read`는 지운 단계만 썼으므로 뺐다 (최소 권한)
+
+### 실패와 해결 (PR #26 `ci / check` 실패) — 2026-12-14
+7. **로컬 "actionlint clean"이 ci에서 실패**: agent-fix의 draft 되돌리기 단계에서 shellcheck SC2016이 나왔다. GraphQL 쿼리 `'mutation($id: ID!) …'`의 `$id`는 셸 변수가 아니라 GraphQL 변수라 작은따옴표가 의도다(오탐). 로컬 컨테이너에는 shellcheck가 없어서 actionlint가 그 검사를 조용히 건너뛰었고, 그 결과를 통과로 보고했다
+- 해결: `gh api graphql` 줄 바로 위에 이유를 단 `# shellcheck disable=SC2016`. 지시문은 바로 뒤 명령(복합 명령이면 그 블록)에만 걸린다. 스크립트 첫 줄에 두었을 때는 `info=$(...)`에 걸려 효과가 없었다(실제로 한 번 실패)
+- 환류: Phase 4 후속의 한계("러너에 shellcheck가 빠지면…")와 같은 원인의 2회째 → `test_actionlint_with_shellcheck_passes_locally`로 강제. 로컬에 actionlint가 있으면 shellcheck가 있어야 하고 실제로 돌려 0건이어야 한다. 응답 종료 게이트(pytest)가 ci와 같은 결과를 먼저 본다. 수정 전 빨간불 2가지 확인(SC2016 재현, shellcheck 없는 PATH)
+
+### 실전 확인 — 2026-12-18 (PR #26 머지 뒤, 한 번에 하나씩)
+GitHub에서 실제 PR로 자동 머지 흐름을 확인한다. 결과는 다음 시나리오 PR에서 채운다(머지된 PR은 다시 고치지 않는다).
+
+| # | 시나리오 | 기대 동작 | 결과 |
+|---|---|---|---|
+| 1 | docs만 바꾼 PR (이 절을 추가한 PR) | draft에서는 auto-merge가 "보류: 열린 Ready PR이 아니다 (draft·closed)"(리뷰 신호가 정상일 때 — 신호가 없으면 "보류: 검증된 리뷰 신호가 없다"가 먼저 나온다). Ready → 리뷰 재실행 → 🔴 없음 + `check` 통과 → github-actions가 head sha로 머지. 위험 LOW(8점) | ✅ PR #27: draft → "보류: 열린 Ready PR이 아니다 (draft·closed)" (run 성공, `risk:low`, 리뷰 둘째 줄 "LOW 8점"). Ready → "머지함: 위험 low 8점 · 전체 신호 green · CI passed", `merged_by: github-actions[bot]`, 머지 커밋 6e3e5b2 (auto-merge run 50198660702 · 50199410549) |
+| 2 | Ready 뒤 테스트가 깨진 커밋 (사람이 GitHub 웹에서 만든다 — 로컬 게이트는 우회하지 않는다) | `check` 실패 → "보류: CI failed …" 사유가 summary에 남고 머지되지 않음(리뷰가 깨진 테스트에 🔴를 주면 CI 전에 "전체 신호 red"로 먼저 보류). 확인 뒤 PR은 닫는다 | ✅ PR #28 (닫지 않고 포맷을 되돌려 머지): 소유자 웹 커밋 691262d → `check` 실패(`ruff format --check`). draft 중 첫 리뷰(run 50203760721)는 실패 — 댓글 명령을 `gh pr comment … && rm …`로 이어 붙여 allowedTools에 거부됨, 이어진 auto-merge run 50203891294는 skip (수정은 PR #29). Ready 뒤 리뷰 ✅(run 50206243484 — 같은 head·본문에 첫 리뷰는 ❌, 둘째는 ✅: 모델 판정이 흔들림) → auto-merge "보류: CI failed · 위험 medium 32점 · 전체 신호 orange" (run 50206435899), `merged: false`. CI만으로 보류되는 경로가 실전에서 분리됐다. 이후 PR #29 머지 → 다시 Ready → "머지함: 위험 low 8점 · 전체 신호 orange · CI passed" (auto-merge run 50208001333), `merged_by: github-actions[bot]`, 머지 커밋 eed04c0 |
+| 3 | `.claude/`를 바꾼 PR | 위험 HIGH(🔴) → Ready를 눌러도 보류, 사람이 머지 | ✅ PR #30 (`.claude/skills/ship/SKILL.md`): `risk:high`, 리뷰 둘째 줄 "HIGH 75점". draft → "보류: 열린 Ready PR이 아니다" (run 50208903272). Ready → "보류: 위험 high 75점 · 전체 신호 red (하네스·지침 경로 변경 +75)" (auto-merge run 50210146669). 에이전트 수정 뒤 다시 Ready에도 같은 보류 (run 50213209886). 소유자가 직접 머지 (1c0bcff) |
+| 4 | Ready 뒤 소유자 `@claude` 댓글 | agent-fix가 에이전트 실행 전에 PR을 draft로 되돌리고 댓글을 남김 → 자동 머지 대상에서 빠짐 | ✅ PR #30 (agent-fix run 50212190294): 댓글 10초 뒤 "수정 라운드 1/2" → 2초 뒤 "↩️ … draft로 되돌렸습니다", `draft: true`. git author `claude[bot]` 커밋 3488f67(REST `author.login`은 `github-actions[bot]`)은 요청한 한 줄만 수정. fix·ci·review job 모두 success. 에이전트 커밋 뒤 auto-merge run 없음(agent-fix 안의 리뷰는 workflow_call) |
+
+- 관찰 위치: 보류해도 `merge_gate.py gate`는 exit 0이라 run은 "성공"이다. 판정은 auto-merge run의 step summary 사유 문장으로 본다
+- Ready는 첫 리뷰가 끝난 뒤에 누른다: claude-review는 `cancel-in-progress`라 도중에 누르면 첫 run이 취소되고 auto-merge가 skip된다(ready_for_review run은 정상 판정되므로 잃는 것은 draft 보류 관찰뿐)
+
+### 실패와 해결 (실전 확인 2번 중 claude-review 실패) — 2026-12-18
+8. **리뷰 댓글이 거부됐는데 "남겼다"고 보고**: PR #28(run 50203760721)에서 리뷰 에이전트가 `gh pr comment 28 --body-file review-body.md && rm review-body.md`를 실행했다. Claude Code는 이은 명령을 하나씩 허용 목록에 맞춰 보는데, `rm`이 허용 목록에 없어 명령 전체가 거부됐고 댓글은 달리지 않았다(`Bash(git:*)` 아래 `git add x && git commit`은 허용된다). 그런데 에이전트의 마지막 답변은 "리뷰 댓글을 남겼다"였다
+- 막은 것: `결과 확인`(expect_comment.py)이 "id 이후 claude-review 댓글이 없다"로 run을 실패시켰고, 진단 단계가 거부된 도구를 로그에 남겼다. 리뷰 run이 실패라 auto-merge는 skip됐다 (fail closed — Phase 4 실패 5의 대응이 실전에서 동작)
+- 해결: `--allowedTools`에 `Bash(…:*)`를 쓰는 에이전트 프롬프트 4곳에 "Bash 명령은 하나씩 단독으로 실행한다 … 거부되면 성공으로 보고하지 않는다. 임시 파일은 `tmp/`(gitignore)에 쓰고 지우지 않는다" 한 줄. 구조 테스트 `test_bash_allowlist_prompt_forbids_chained_commands`는 claude-code-action 스텝을 모두 찾아 `with` 전체에서 문장을 본다(권한 표기·prompt_file로 바뀌어도 빠지지 않게, 수정 전 main 판 4곳 모두 빨간불). 1회 발생이라 LEARNING 절차대로 REVIEW.md R-10도 둔다
+- 한계: 문장은 모델이 따를 때만 효과가 있다. 안 따르면 여전히 `결과 확인`이 잡는다(머지로 이어지지는 않는다)
+- 확인: PR #29 머지 뒤 첫 리뷰(PR #28, run 50207827154)에서 `결과 확인`·`리뷰 신호 검증` 단계 모두 success
+- 관찰 (시나리오 2 설계): draft 중 첫 리뷰(run 50203760721)는 포맷 위반 커밋에 의도 🟢·🔴 0건인데도 "❌ 수정 후 재검토"를 냈다(merge_gate는 ❌를 red로 본다 — 그대로 Ready였다면 CI보다 리뷰 신호에서 먼저 보류). Ready 뒤 둘째 리뷰(run 50206243484, 댓글 7827669148)는 같은 head(691262d)·같은 본문에 ✅를 냈고(두 리뷰 모두 의도 🟢, 🔴 0건), auto-merge가 "보류: CI failed · 위험 medium 32점 · 전체 신호 orange"(run 50206435899)를 냈다 → 리뷰는 통과·CI만 실패하는 경로가 실전에서 분리됐다. 같은 diff에 리뷰 판정이 ❌와 ✅로 갈렸다는 점도 기록한다(모델 판정은 흔들린다 — 그래서 머지 조건은 CI와 위험 점수를 따로 본다)
+
+### 실전 확인 요약 — 2026-12-18
+- 네 시나리오 모두 기대대로 동작했다: LOW docs PR 자동 머지(#27·#28), CI 실패 보류(#28), HIGH 보류(#30), `@claude` 뒤 draft 복귀(#30). 자동 머지 주체는 항상 `github-actions[bot]`, HIGH는 항상 사람이 머지
+- 실전에서만 드러난 것
+  - 리뷰 에이전트가 이은 명령(`… && rm …`)으로 댓글을 못 달고 성공을 보고 → `결과 확인`이 잡음 → PR #29로 프롬프트·테스트 (실패 8)
+  - 같은 diff에 리뷰 판정이 ❌/✅로 갈림 → 머지 조건을 모델 판정 하나에 걸지 않고 CI·위험 점수를 따로 보는 설계가 맞다
+  - Ready를 리뷰 도중에 누르면 draft 보류 판정이 남지 않는다 → ship 스킬 문장 (PR #30)
+  - 에이전트(`claude[bot]`) 커밋은 GitHub의 워크플로 승인 대기에 걸려 필수 체크 `check`가 생기지 않는다 → 사람이 Ready를 다시 눌러야 머지할 수 있다(draft 복귀와 같은 방향의 안전장치). 승인 대기 run(ci·claude-review·qa, job 0개)이 남아 머지 상태가 `unstable`로 보였고, PR이 닫히자 failure로 끝났다(02:49 생성, 03:00:49 종료)
+  - agent-fix가 PR 본문을 고쳤다(`gh pr edit` 허용, "Last edited by github-actions[bot]"). 무엇을 고쳤는지는 확인하지 않았다
+- 남은 과제 (후속 후보, 이번에 고치지 않음)
+  - 성공한 run의 거부된 도구가 보이지 않는다: 시나리오 4의 fix·review 에이전트 모두 `permission_denials_count: 2`였는데, 진단 단계는 실패 시에만 돌아 무엇이 거부됐는지 남지 않았다(gate-log artifact도 이 세션 네트워크에서 받지 못함). 거부가 1건 이상이면 성공 run에서도 진단을 남기는 방안
+
+## Phase 7. 설계 원칙과 아키텍처 지도 — 2026-12-18
+
+### 만든 것
+- `docs/ARCHITECTURE.md`: 층 × 칸(일반·AI 두 열), 실행 방식 판별 질문 두 개, 칸별 필수 요건, 의존 방향, 폴더 규칙
+- SPEC 템플릿에 `## 아키텍처 위치` · `## 비기능` · `## 결정`. spec·tdd·review·eval·scaffold 스킬과 builder·reviewer 에이전트를 새 경로(`specs/<기능>/`)로
+- 기계 검사: `spec_format.py`(위치 절, 에이전트 칸이면 평가 기준), `risk_score.py`(지도 HIGH 고정), `gate.py`(src 변경 → `specs/*/TODO.md`), claude-review(기본 브랜치 판 지도). REVIEW.md R-11
+
+### 설계
+- **왜**: "문제 → 바로 구현"이면 코드가 아무 데나 놓인다(오래 걸리는 작업이 API 서버에, 에이전트에 Eval 없이). 위치를 코드 전에 정하면 고치는 비용이 한 줄이다
+- **어디서**: spec(정하고 사람이 승인) → review(확인) → 반복 시 테스트(LEARNING 절차 3). 처음부터 훅으로 막지 않은 이유: 아키텍처 규칙은 예외가 많아 오탐이 우회를 부른다
+- **폴더**: 사용자 제안대로 층별(`api · services/agents · tools · db · clients · core`)로 시작. 기능이 많아지면 기능 폴더 안에 층(Uncle Bob Screaming Architecture, Vertical Slice). 문서는 구조와 상관없이 `specs/<기능>/`
+- **기능 지도 = DESIGN.md**: CLAUDE.md는 지침 파일이라 HIGH 고정 → tdd가 매번 고쳐 기능 PR이 전부 auto-merge에서 빠졌다(이전 구조에도 있던 문제, 2차 점검에서 실행으로 확인)
+- **지도도 REVIEW.md처럼**: 기본 브랜치 판으로 리뷰, HIGH 고정. PR이 지도를 고쳐 자기 설계를 정당화하지 못하게(R-05와 같은 이유)
+- **공통/프로젝트 분리**: 지도는 공통. 프로젝트별 매핑(사용자 문서의 Buyer Agent 열)은 루트 CLAUDE.md "현재 위치 표"(scaffold)
+
+### 검증
+- Red 먼저: 새 테스트 6개가 고치기 전 실패(gate 층별 TODO, spec_format 위치 절 3, risk 지도 HIGH, workflows 기본 브랜치 지도) → 고친 뒤 전체 통과
+- 시나리오 점검(계획 단계, 실제 실행): 고치기 전 하네스에서 위치 절 없는 SPEC 통과 · 지도 변경 LOW · 층별 경로에서 게이트가 `src/agents/TODO.md`를 요구 — 셋 다 재현
+- 실전: 이슈 #35(에이전트 기능)로 `agent:spec` 한 바퀴 — 아래 "실전 확인" 절. R-11 지적은 `agent:build` PR이 생길 때 본다
+
+### 알려진 한계
+- TODO 게이트는 "어떤 기능의 TODO든"이라 엉뚱한 기능의 TODO로 통과할 수 있다 → reviewer
+- `spec_format.py`는 절이 있는지만 본다. 기능인데 "해당 없음"이라 쓰는 것, 에이전트 칸 판정(`agents`·`에이전트` 글자)은 사람 👍와 reviewer 몫
+- "기능 3개 이상이면 기능 폴더로"는 안내뿐, 자동 감지 없음. 의존 방향 import 검사는 2회 발생 시
+- 빈 `## 아키텍처 위치` 절도 통과한다(절 존재만). `LLM 호출`만 쓰고 에이전트 글자가 없는 SPEC은 평가 기준 검사에서 빠진다
+- TODO 게이트는 변경 목록만 보므로 `specs/x/TODO.md`를 **지운** 것도 갱신으로 센다
+- 평가 기준 절에 콜론 없는 문장("나중에 정한다")만 있어도 채운 것으로 본다
+- `src/**/__init__.py`는 TODO 게이트에서 빠지므로, 거기에 로직을 넣으면 게이트를 피한다
+- 비하네스 SPEC이 위치 절에 "에이전트 칸 아님"처럼 쓰면 평가 기준을 요구받는다(오탐, fail closed)
+- 의존 방향 import 검사는 없다. R-11 위반이 2회 나오면 테스트로 만든다(LEARNING 절차 3)
+- 표시 줄 뒤의 `—`·`–`·`-`·`:`·`：` 설명(하이픈은 뒤에 공백이 있으면 `/`·`,` 대신 쓰여도 설명으로 본다: `해당 없음 - 백엔드 / agents`. 붙여 쓴 `해당 없음-백엔드`는 표시가 아니다)과 표시 괄호 안 설명(`(하네스, 실은 … agents)`) 글자는 세지 않는다(`- 층·칸: 해당 없음 — 사실은 백엔드 / agents` 꼴은 통과 — 표시 줄 안의 글자를 세지 않는 설계의 대가, 사람 👍·reviewer 몫). xfail 테스트로 고정
+- 위치 절이 두 번이면 첫 절만 본다 · 코드 블록 안의 `## 평가 기준`도 절로 센다 — 둘 다 xfail 테스트로 고정(고치면 테스트가 알린다)
+- 하네스 SPEC이 표시 줄 **밖의 다른 줄**에 `.claude/agents/…`를 쓰면 여전히 평가 기준을 요구받는다(fail closed). spec 스킬: 에이전트 글자는 층·칸 줄 안에
+- 위치 절은 `#` 제목에서만 끝난다. 바로 뒤에 굵은 제목(`**질문**`) 절이 오면 그 내용까지 위치 절로 읽는다(표시 줄은 지우므로 통과 경로는 아님, agents 글자 오탐은 가능)
+
+### 실패와 해결 (reviewer 1차 ❌)
+1. **평가 기준 검사 fail open**: 위치 절 어디든 "해당 없음"이 있으면 건너뛰었다. 템플릿 안내 문구(`… 하네스 자체 변경이면 해당 없음`)를 남긴 채 채운 에이전트 SPEC이 평가 기준 없이 통과 → 에이전트 칸 판정을 먼저, 대소문자·한글 조사(`agents에`)도 잡고, 값 없는 `- 지표:`는 빈 것으로. 안내 문구는 제목 괄호로 옮김. `test_agent_cell_fail_open_paths_are_closed`(고치기 전 실패 확인)
+2. **scaffold가 게이트에 막힘**: 새 규칙이 `src/__init__.py`에도 TODO를 요구 → 아무 기능의 TODO를 만들어 우회하게 만들 수 있었다. `__init__.py` 제외 + `test_package_markers_need_no_feature_todo`
+3. **builder.md에 옛 구조**: 폴더 예시가 `src/<기능>/CLAUDE.md` 그대로 → 2차 점검에서 없앤 HIGH 문제를 다시 퍼뜨릴 뻔. grep을 `<기능>/CLAUDE`만으로 해서 트리 그림(`│   └── <기능>/` 다음 줄 `CLAUDE.md`)을 놓쳤다 — 경로를 바꿀 때는 파일 이름 단독으로도 찾는다
+
+### 후속 — 하네스 SPEC 평가 기준 오탐 (PR #32 리뷰 🟡) — 2026-12-18
+- 증상: `- 층·칸: 해당 없음 (하네스) — reviewer 에이전트 문서 수정`처럼 하네스 SPEC이 `agents`·`에이전트` 글자 때문에 "평가 기준이 비어 있다"로 실패. 이 저장소는 하네스 변경이 대부분이라 실패 알림 소음이 된다
+- 해결: **하네스 표시 줄**(층·칸 값이 `해당 없음`으로 시작하거나, 라벨 없는 줄이 `해당 없음 (하네스`로 시작)을 지운 **나머지**로 에이전트를 판정한다. 표시는 그 줄의 agents 글자만 세지 않게 하고, 다른 줄의 에이전트 증거는 남긴다
+- 하지 않은 것: "층·칸 줄만 보고 에이전트 판정" — `층: 백엔드` / `칸: agents`처럼 나눠 쓴 SPEC을 놓친다(fail open)
+- 구현 중 찾은 구멍: 처음 정규식은 라벨 없는 `해당 없음`이면 무엇이든 예외라 `- 해당 없음: 메모리` 한 줄로 에이전트 SPEC이 통과했다 → `(하네스` 표시를 요구
+- **reviewer 1차 ❌ (🔴)**: 표시 줄이 하나라도 있으면 절 전체 판정을 건너뛰었다. 에이전트와 하네스를 함께 바꾸는 SPEC(`- 층·칸: 백엔드 / agents` + `- 층·칸: 해당 없음 (하네스) — 워크플로 갱신`), 뜻이 반대인 `해당 없음 (하네스 변경 없음)`, 들여쓴 하위 항목, 굵은 `**질문**` 절로 새는 줄이 모두 평가 기준 없이 통과 → 표시 줄만 지우고 판정. 사례 4개를 먼저 실패시킨 뒤 고침. 1차 Phase 7 리뷰의 "절 어디든 해당 없음이면 건너뜀"과 **같은 계열 2회째** → LEARNING 패턴 표에 올림
+- 콜론이 굵게 안에 있는 라벨(`- **층·칸:** 해당 없음 …`)도 표시로 인정(오탐 줄이기, reviewer 🟡)
+- **reviewer 2차 ✅ 🟡 → 사용자 결정으로 이 PR에 반영**: 표시처럼 시작하지만 뜻이 반대인 줄(`해당 없음이 아니라 … agents`, `해당 없음 (하네스 아님) — agents`)이 통과 → `해당 없음` 뒤 한글 금지, 라벨 없는 줄은 `(하네스)`·`(하네스,`만 표시. 먼저 실패 확인. 라벨 있는 `해당 없음 (…) / agents` 꼴은 설계상 남는 한계로 기록
+- spec 스킬 문구를 템플릿과 맞춤: "층·칸 값을 `해당 없음 (하네스)`로"
+
+### 후속2 — 표시 줄 값 좁히기 (PR #33 리뷰 🟡·💡) — 2026-12-18
+- 구멍: 라벨 있는 표시 줄은 `해당 없음` 뒤를 보지 않아 `- 층·칸: 해당 없음 (하네스 아님) / agents`, `해당 없음, 백엔드 / agents`가 줄째 지워져 평가 기준 없이 통과(fail open)
+- 해결: 표시 = 층·칸 값이 `해당 없음` 또는 `해당 없음 (하네스…)`**뿐**이고 뒤에는 줄 끝이나 `—`·`–`·`-`·`:`·`：` 설명만. 라벨 없는 줄은 `해당 없음 (하네스)`로 시작해야 한다. `/`·`,`로 다른 칸 값이 이어지면 표시가 아니다
+- 오탐 줄이기: 괄호 안 콜론 `(하네스: …)`, 전각 괄호 `（하네스）`도 표시로 인정
+- 구현 중 찾은 것: 공백을 `\s`로 쓰면 re.M에서 줄바꿈을 넘어 `- 층·칸: 해당 없음` 다음 줄(`- 층·칸: 백엔드 / agents`)까지 표시로 지운다 → 공백은 `[ \t]`만. 회귀 사례 추가
+- 남은 한계(위치 절 두 번, 코드 블록 안 평가 기준, 표시 뒤·괄호 안 설명의 다른 칸 값)는 `strict` xfail 테스트로 고정 — 리뷰 🟡 "한계를 테스트로 고정"
+- reviewer 1차 ✅ 🟡: 괄호 안 설명(`(하네스: …)`·라벨 줄의 `(하네스, …)`)도 줄째 지워진다 — 정상 사례 `(하네스: .claude/agents/…)`와 구분할 수 없어 한계로 받고 xfail·한계 목록에 추가. 주석·문서의 구분자 목록을 코드와 맞춤(`–`·`：`)
+
+### 실전 확인 — 이슈 #35 (`agent:spec`) — 2026-12-18
+- 입력: LLM·툴을 쓰는 "이슈 요약 에이전트" 이슈(구현 안 함). 소유자가 라벨 → agent-spec 실행 성공(job 약 1분 20초), 진단·실패 알림 단계 skipped
+- SPEC 댓글: `## 아키텍처 위치`(층·칸 `백엔드·코드 / 에이전트 (src/agents/), 툴 (src/tools/: 이슈 읽기), 외부 클라이언트 (src/clients/: GitHub API)`, 실행 방식 온라인과 판별 근거, 칸별 필수 요건 4종 체크, 의존 방향 `agents → tools → clients`), `## 비기능`, `## 평가 기준`(지표 4·평가셋 20건·합격선), `## 결정`(층별 폴더), 질문 5개 모두 `제안:` + 맺음 문구
+- 결과 확인 단계(`spec_format.py`, 기본 브랜치 사본) 통과
+- 음성 대조(같은 실제 댓글을 하나씩 망가뜨려 main 판 `spec_format.py`로): 평가 기준 절 삭제 → "에이전트 칸인데 평가 기준이 비어 있다", 위치 절 삭제 → "위치 절이 없다", 질문 1의 `제안:` 삭제 → "질문 1에 제안이 없다" — 모두 exit 1. 검사가 실제 봇 출력에서 판별한다
+- 확인하지 못한 것: R-11(위치·의존 방향) 리뷰 지적은 `agent:build`로 코드 PR이 생겨야 볼 수 있다. 이번엔 비용·범위상 build하지 않음
+- PR #34 리뷰 💡 반영: 하이픈 구분자 한계 문구, 괄호 안 설명 한계 테스트를 다른 한계 테스트 옆으로
+
+## 로컬 작업과 Phase 6·7 합치기 — 2026-12-22
+
+- 원인: 11-05~06 로컬 작업(이슈·PR 작성 기준, 화면 캡처)을 커밋하지 않은 채 두었고, 그 사이 Phase 6·7이 `main`에 들어갔다. 로컬 `main`은 34커밋 뒤처져 있었다. 브랜치에 커밋해 보존한 뒤 `main`을 합쳤다
+- 사용자 결정: PR 본문은 **`변경 이유`·`Test plan`은 항상, 나머지 절은 해당할 때만**. 11월의 "고정 항목 없음"과 12월의 고정 항목을 섞었다. 리뷰가 의도부터 보므로 이유는 필요하고, 작은 PR에 빈 절을 채우지는 않는다. 위의 11-06 기록은 당시 결정이다
+- 충돌 표시 없이 어긋난 곳도 맞췄다: `github-writing`·`PLAN.md`의 "고정 항목 없음" 문구, 사람 머지 문구, 폐지된 500줄 상한 안내, 데모 포트(4173 → `qa.yml`이 쓰는 4174)
+- `src/qa_evidence/`의 문서는 Phase 7 규칙대로 `specs/qa_evidence/`로 옮기고 SPEC에 위치·비기능 절을 더했다
+- 교훈: 텍스트 충돌이 없는 파일도 규칙은 충돌할 수 있다. 합친 뒤 옛 규칙의 문구를 따로 검색한다 (1회, 기록만)

@@ -22,7 +22,7 @@ description: "설계 + TDD Red 단계 전문 에이전트. 새 프로젝트/기�
 
 ## 작업 순서
 
-1. 요구사항 분석 — `src/<기능>/SPEC.md`의 인수조건을 읽는다. 인수조건마다 테스트가 최소 하나 있어야 한다
+1. 요구사항 분석 — `specs/<기능>/SPEC.md`의 인수조건과 아키텍처 위치를 읽는다 (코드는 그 칸에). 인수조건마다 테스트가 최소 하나 있어야 한다
 2. 도메인 모델 정의 (핵심 개념과 관계)
 3. 폴더 구조 제안
 4. API 설계 (있다면)
@@ -59,12 +59,12 @@ def test_calculate_total_with_empty_cart_returns_zero(): ...
 
 ### 폴더 구조
 project/
-├── src/
-│   └── <기능>/      ← 기능 단위 폴더
-│       ├── SPEC.md     ← 요구사항·인수조건 (사람 승인)
-│       ├── CLAUDE.md   ← 기능 지도
-│       ├── TODO.md     ← 작업 체크리스트
-│       └── *.py
+├── src/             ← 층별 (api · services/agents · tools · db · clients · core) — docs/ARCHITECTURE.md 폴더 규칙
+├── specs/
+│   └── <기능>/
+│       ├── SPEC.md     ← 요구사항·인수조건·아키텍처 위치 (사람 승인)
+│       ├── DESIGN.md   ← 기능 지도 (CLAUDE.md로 두지 않는다 — 위험 등급 HIGH 고정)
+│       └── TODO.md     ← 작업 체크리스트
 ├── tests/
 └── CLAUDE.md        ← 프로젝트 지도
 

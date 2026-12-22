@@ -37,7 +37,7 @@ def demo_server():
 def test_demo_has_reproducible_bug_and_persistent_fix(demo_server, tmp_path):
     data = json.loads((DEMO / "scenario.json").read_text(encoding="utf-8"))
     for capture in data["captures"]:
-        capture["url"] = capture["url"].replace("http://127.0.0.1:4173", demo_server)
+        capture["url"] = capture["url"].replace("http://127.0.0.1:4174", demo_server)
     output = tmp_path / "demo"
     assert run(parse_scenario(data), output) == 1
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))

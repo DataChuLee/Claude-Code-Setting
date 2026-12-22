@@ -89,16 +89,29 @@ def test_unchanged_passing_state_is_not_rechecked(repo, fake_checks, monkeypatch
     assert _stop(repo) is None
 
 
-def test_feature_code_without_todo_update_fails(repo):
-    feature = repo / "src" / "demo"
-    feature.mkdir(parents=True)
-    (feature / "TODO.md").write_text("# demo\n")
+def test_src_code_without_feature_todo_update_fails(repo):
+    # Phase 7: src/는 층별(agents·tools…)이라 파일→기능 대응이 없다. 기능 문서는 specs/<기능>/
+    todo = repo / "specs" / "search" / "TODO.md"
+    todo.parent.mkdir(parents=True)
+    todo.write_text("# search\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "todo")
-    (feature / "calc.py").write_text("X = 1\n")
-    assert gate._todo_failures(gate.changed_files(repo))
-    (feature / "TODO.md").write_text("# demo\n- [x] calc\n")
+    for layer in ("agents", "tools"):
+        (repo / "src" / layer).mkdir(parents=True)
+        (repo / "src" / layer / "search.py").write_text("X = 1\n")
+    failures = gate._todo_failures(gate.changed_files(repo))
+    assert len(failures) == 1 and "specs/<기능>/TODO.md" in failures[0][1]
+    todo.write_text("# search\n- [x] agent\n")
     assert not gate._todo_failures(gate.changed_files(repo))
+
+
+def test_non_src_code_needs_no_feature_todo():
+    assert not gate._todo_failures([".claude/hooks/gate.py", "tests/test_x.py"])
+
+
+def test_package_markers_need_no_feature_todo():
+    # 리뷰 🔴: scaffold가 만드는 src/__init__.py만으로 Stop 게이트가 막혔다
+    assert not gate._todo_failures(["src/__init__.py", "src/agents/__init__.py"])
 
 
 def test_mypy_covers_tests_and_changed_root_files(repo):

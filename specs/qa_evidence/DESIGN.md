@@ -1,12 +1,13 @@
-# QA 캡처 증거
+# QA 캡처 증거 DESIGN
+> 기능 지도 (지침이 아니라 정보)
 
 ## 목적
 Playwright로 지정한 동작을 실행하고, 실제 PNG와 이슈·PR용 증거 초안을 만든다. 외부 게시는 하지 않는다.
 
 ## 인터페이스
 - `python -m qa_evidence scenario.json --output tmp/evidence/run-name`
-- `core.py`: 설정 검증, 단일 화면 실행, 본문·기록 생성 (브라우저 의존성 없음)
-- `__main__.py`: 선택 의존성 Playwright로 Chromium 실행, 새 출력 폴더 관리
+- `src/qa_evidence/core.py`: 설정 검증, 단일 화면 실행, 본문·기록 생성 (브라우저 의존성 없음)
+- `src/qa_evidence/__main__.py`: 선택 의존성 Playwright로 Chromium 실행, 새 출력 폴더 관리
 
 ## 결정
 - 게시 절차는 기존 `ship`과 `gh --attach`를 사용한다.

@@ -23,10 +23,19 @@
 
 - 현재 설치된 GitHub CLI 2.103.3은 issue/pr create·edit·comment의 `--attach`를 지원한다. GitHub가 업로드하고 본문 이미지 경로를 실제 첨부 URL로 바꾸는 정식 기능을 사용한다.
 - 새 `qa-evidence` Skill이 촬영 → 이미지 직접 확인 → 내용 검토 → 사용자가 지정한 이슈·PR에 기존 게시 절차로 연결하는 방법을 제공한다.
-- PR은 기존 `ship`의 실제 검사·리뷰·Draft PR·사람 머지 규칙을 유지한다. 캡처를 첨부하기 위해 실제 변경 없는 PR을 만들지 않는다.
+- PR은 기존 `ship`의 실제 검사·리뷰·Draft PR·사람의 Ready 전환(HIGH는 사람 머지) 규칙을 유지한다. 캡처를 첨부하기 위해 실제 변경 없는 PR을 만들지 않는다.
 - 출력한 Markdown의 로컬 이미지 참조는 초안이다. 게시 시 반드시 같은 파일을 `--attach`로 전달하고, 게시 후 실제 본문에 원격 첨부 URL이 있는지 확인한다.
 - CLI가 첨부를 지원하지 않으면 업로드된 것처럼 게시하지 않는다. 업로드 일부 실패 시에도 이슈·PR이 생성될 수 있으므로, 반환 URL과 현재 상태를 확인하고 중복 생성을 피한다.
 - 실제 게시에는 대상 저장소·이슈·PR과 게시 요청이 있어야 한다. 로컬 테스트 자료는 자동 게시하지 않는다. 브라우저 쿠키·API 키·시크릿은 읽지 않는다.
+
+## 아키텍처 위치
+> 2026-12-22 Phase 7 병합 때 추가. 원래 승인(2026-11-06)에는 없던 절이라 PR에서 사람이 확인한다
+
+- 층·칸: 해당 없음 (하네스)
+- 실행 방식: 오프라인 — 개발자가 필요할 때 실행하는 로컬 명령이고 서비스 요청과 상관없다
+
+## 비기능
+- 사용자가 기다리나: 예 (명령을 실행한 개발자) · 걸리는 시간: 브라우저 동작마다 시간 제한(기본 5초) · 비용: 없음 (LLM·외부 API 미사용)
 
 ## 인수조건
 
@@ -61,3 +70,6 @@ Cloudflare 배포, LLM API를 통한 시각적 결함 판정, 모든 PR에 자�
 - https://playwright.dev/python/docs/screenshots
 - https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli
 - https://cli.github.com/manual/gh_pr_create
+
+## 결정
+- 코드는 층별 폴더가 아니라 `src/qa_evidence/`에 둔다. 서비스 코드가 아니라 `python -m qa_evidence`로 실행하는 독립 개발 도구라 api·services·clients 칸에 나눌 대상이 없다

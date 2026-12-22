@@ -6,6 +6,8 @@
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -165,3 +167,183 @@ def test_spec_outcome_check_runs_format_check_copy() -> None:
     steps = doc["jobs"]["spec"]["steps"]
     check = next(s for s in steps if str(s.get("name", "")).startswith("결과 확인"))
     assert '"$RUNNER_TEMP/spec_format.py"' in str(check.get("run", ""))
+
+
+# --- Phase 6: 자동 머지 (pr-review-lite 방식). 머지는 기계 판정만, PR head 코드는 실행하지 않는다 ---
+
+
+def _doc(name: str) -> dict:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def test_auto_merge_runs_only_base_branch_code() -> None:
+    doc = _doc("auto-merge.yml")
+    assert doc.get("permissions") == {}, "워크플로 기본 권한은 비워 둔다"
+    (job,) = doc["jobs"].values()
+    checkouts = [s for s in job["steps"] if "checkout" in str(s.get("uses", ""))]
+    assert checkouts, "판정 스크립트를 받을 checkout이 없다"
+    for s in checkouts:
+        w = s.get("with", {})
+        assert "ref" not in w, (
+            "PR head를 checkout하지 않는다 (workflow_run은 기본 브랜치)"
+        )
+        assert w.get("persist-credentials") is False
+
+
+def test_auto_merge_merges_only_through_merge_gate() -> None:
+    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
+    assert "merge_gate.py gate" in text
+    # 머지 호출은 merge_gate 안에만 (워크플로에 직접 머지 명령을 두지 않는다)
+    assert not re.search(r"gh pr merge|/merge\b|enablePullRequestAutoMerge", text)
+    job = next(iter(_doc("auto-merge.yml")["jobs"].values()))
+    assert "workflow_run.conclusion == 'success'" in job["if"]
+    assert "head_repository.full_name == github.repository" in job["if"]
+
+
+def test_contents_write_only_in_auto_merge_job_not_review_or_ci() -> None:
+    # 머지 권한은 auto-merge job에만. 에이전트가 도는 claude-review와 ci는 넓히지 않는다
+    (job,) = _doc("auto-merge.yml")["jobs"].values()
+    assert job["permissions"]["contents"] == "write"
+    for name in ("claude-review.yml", "ci.yml"):
+        doc = _doc(name)
+        perms = [doc.get("permissions") or {}] + [
+            j.get("permissions") or {} for j in doc["jobs"].values()
+        ]
+        assert all(p.get("contents") != "write" for p in perms), name
+
+
+def test_auto_merge_requires_ci_check() -> None:
+    # 필수 체크가 없으면 통과로 보지 않는다 (리뷰 🔴 2)
+    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
+    assert "--require check" in text
+    assert "check" in _doc("ci.yml")["jobs"]
+
+
+def test_agent_fix_turns_pr_back_to_draft_before_agent() -> None:
+    # Ready는 사람이 본 커밋에 대한 승인 → 에이전트 수정분이 그대로 자동 머지되지 않게 (Phase 6 발견 3)
+    steps = _doc("agent-fix.yml")["jobs"]["fix"]["steps"]
+    agent = next(
+        i
+        for i, s in enumerate(steps)
+        if str(s.get("uses", "")).startswith("anthropics/claude-code-action")
+    )
+    assert any(
+        "convertPullRequestToDraft" in str(s.get("run", "")) for s in steps[:agent]
+    )
+
+
+def test_review_uses_base_review_md_and_fresh_signal() -> None:
+    steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
+    agent = next(
+        i
+        for i, s in enumerate(steps)
+        if str(s.get("uses", "")).startswith("anthropics/claude-code-action")
+    )
+    before = " ".join(str(s.get("run", "")) for s in steps[:agent])
+    # PR이 고친 REVIEW.md로 그 PR을 리뷰하지 않는다 (발견 2)
+    assert 'git show "origin/$BASE:REVIEW.md"' in before
+    # 아키텍처 지도도 기본 브랜치 판 (PR이 고친 지도로 자기 설계를 정당화하지 않게 — Phase 7)
+    assert 'git show "origin/$BASE:docs/ARCHITECTURE.md"' in before
+    prompt = str(steps[agent].get("with", {}).get("prompt", ""))
+    assert ".review-base/ARCHITECTURE.md" in prompt
+    # PR이 미리 넣어 둔 신호 파일을 쓰지 않는다
+    assert "rm -f review-signal.json" in before
+    after = steps[agent + 1 :]
+    validate = [s for s in after if 'merge_gate.py" validate' in str(s.get("run", ""))]
+    assert validate, "에이전트 뒤에 신호 검증 단계가 없다"
+    upload = [s for s in after if "upload-artifact" in str(s.get("uses", ""))]
+    assert upload and "steps.signal.outcome == 'success'" in str(upload[0].get("if"))
+
+
+def _piped_steps(name: str) -> list:
+    return [
+        s
+        for job in _doc(name)["jobs"].values()
+        for s in job.get("steps", [])
+        if "|" in str(s.get("run", "")).replace("||", "")
+    ]
+
+
+@pytest.mark.parametrize("name", ["auto-merge.yml"])
+def test_piped_steps_fail_on_any_command(name: str) -> None:
+    # shell을 지정하지 않으면 기본 셸은 `bash -e`(pipefail 없음) → `merge_gate | tee`가 실패해도 성공으로 끝나
+    # 실패 알림이 돌지 않는다 (Phase 6 리뷰 2차 🔴). `shell: bash`면 `-eo pipefail`
+    for s in _piped_steps(name):
+        assert s.get("shell") == "bash", f"{name}: {s.get('name')}에 shell: bash가 없다"
+
+
+def test_review_risk_step_fails_on_api_error() -> None:
+    steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
+    risk = next(s for s in steps if s.get("id") == "risk")
+    assert risk.get("shell") == "bash"
+
+
+def test_ci_has_no_hard_pr_size_limit() -> None:
+    # Phase 6 사용자 결정: PR 크기 하드 상한(500줄)을 없앴다. 크기는 risk_score가 점수로 반영한다
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "MAX_CHANGED_LINES" not in text
+    steps = _doc("ci.yml")["jobs"]["check"]["steps"]
+    assert not any("PR 크기" in str(s.get("name", "")) for s in steps)
+
+
+def test_actionlint_with_shellcheck_passes_locally() -> None:
+    """actionlint는 shellcheck가 없으면 그 검사만 조용히 건너뛴다 (LEARNING: 부분 검사를 통과로 보고).
+
+    로컬에 actionlint가 있으면 shellcheck까지 갖춘 상태로 돌려, ci와 같은 결과를 응답 종료 게이트에서 본다.
+    """
+    actionlint = shutil.which("actionlint")
+    if actionlint is None:
+        pytest.skip("actionlint 없음 — ci가 검사한다")
+    assert shutil.which("shellcheck"), (
+        "actionlint는 있는데 shellcheck가 없다: 이대로면 셸 검사가 빠진 '통과'가 된다. "
+        "`pip install shellcheck-py`로 설치할 것"
+    )
+    result = subprocess.run(
+        [actionlint, "-no-color"],
+        cwd=WORKFLOWS.parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,  # 응답 종료 게이트 안에서 돈다 — 멈추면 실패로 드러나게
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+SINGLE_COMMAND = "Bash 명령은 하나씩 단독으로"
+
+
+def _agent_steps() -> list[tuple[str, dict]]:
+    """claude-code-action 스텝 전부. 권한 표기(--allowedTools·--allowed-tools·settings)와 무관하게 찾는다."""
+    found = []
+    for path in _workflow_files():
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for name, job in doc.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith(
+                    "anthropics/claude-code-action"
+                ):
+                    found.append((f"{path.name}:{name}", step))
+    return found
+
+
+def _agent_steps_with_bash_allowlist() -> list:
+    return [
+        pytest.param(step, id=sid)
+        for sid, step in _agent_steps()
+        if "Bash(" in str(step.get("with") or {})
+    ]
+
+
+def test_bash_allowlist_agents_exist() -> None:
+    # 에이전트 스텝이 모두 Bash 허용 목록을 쓴다 — 표기가 달라 목록에서 빠지면 여기서 드러난다
+    assert len(_agent_steps_with_bash_allowlist()) == len(_agent_steps()) >= 4
+
+
+@pytest.mark.parametrize("step", _agent_steps_with_bash_allowlist())
+def test_bash_allowlist_prompt_forbids_chained_commands(step: dict) -> None:
+    """`Bash(gh pr comment:*)` 같은 허용 목록은 `cmd && rm f` 같은 복합 명령에 맞지 않아 거부된다.
+
+    PR #28 리뷰: 에이전트가 댓글 명령을 `&& rm`으로 이어 거부됐는데 '남겼다'고 보고했다 (HARNESS Phase 6 실패 8).
+    prompt_file 등 다른 입력으로 옮겨도 놓치지 않게 with 전체에서 찾는다.
+    """
+    assert SINGLE_COMMAND in str(step.get("with") or {})

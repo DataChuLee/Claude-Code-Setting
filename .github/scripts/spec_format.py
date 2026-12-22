@@ -1,4 +1,5 @@
-"""SPEC 댓글 형식 검사: 질문마다 `제안:`, 끝에 '제안대로 결정' 문구.
+"""SPEC 댓글 형식 검사: `## 아키텍처 위치` 절(에이전트 칸이면 평가 기준 필수, Phase 7),
+질문마다 `제안:`, 끝에 '제안대로 결정' 문구.
 
 build는 답 댓글을 읽지 않아 제안이 곧 기본 결정이다. 제안 없는 질문이 있으면 build가 멈춘다
 (HARNESS P4 실패 10 1차, P5 이슈 #11 — 2회째라 스킬 문장에서 기계 검사로 올림, LEARNING 절차 3).
@@ -14,11 +15,62 @@ QUESTIONS = re.compile(
 )
 ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s", re.M)
 PROPOSAL = re.compile(r"제안\s*[:：]")  # 질문 문장 속 우연한 "제안" 글자는 세지 않는다
+# Phase 7: 위치는 제목(##·###)이어야 한다. 본문 속 글자는 절로 세지 않는다 (없으면 실패 쪽으로)
+LOCATION = re.compile(r"^#{2,}\s*아키텍처 위치.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
+EVAL = re.compile(r"^#{2,}\s*평가 기준.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
+# 대소문자·한글 조사(agents에)에도 잡히게 영문자 경계만 본다 (리뷰 🟡)
+AGENT_CELL = re.compile(r"(?<![A-Za-z])agents?(?![A-Za-z])|에이전트", re.I)
+# 하네스 표시 줄: 층·칸 값이 "해당 없음"(또는 "해당 없음 (하네스)")뿐이거나, 라벨 없는 줄이
+# "해당 없음 (하네스)"로 시작. 뒤에는 줄 끝이나 `—`·`–`·`-`·`:`·`：` 설명만 온다. 다른 칸 값이 이어지면
+# (`/ agents`·`, 백엔드`·`(하네스 아님)`) 표시가 아니다 (PR #33 리뷰 🟡, 후속2).
+# 다른 라벨(`칸별 필수 요건: 해당 없음`)·줄 중간·라벨 없는 다른 "해당 없음"도 표시가 아니다.
+# 줄 전체를 잡는다: 판정 전에 이 줄만 지운다 (다른 줄의 에이전트 증거는 남는다).
+# 공백은 `[ \t]`만 — `\s`는 re.M에서 줄바꿈을 넘어 다음 줄까지 지운다
+_HARNESS = r"[(（][ \t]*하네스[ \t]*(?:[,:：][^)）\n]*)?[)）]"  # (하네스) (하네스, …) (하네스: …)
+_LABEL = r"\**층[ \t]*[·/][ \t]*칸[ \t]*(?:\**[ \t]*[:：]|[:：][ \t]*\**)[ \t]*"
+_EXPLAIN = r"[ \t]*(?:$|[—–:：]|-[ \t])"
+NOT_APPLICABLE_LINE = re.compile(
+    rf"^[ \t]*(?:[-*][ \t]*)?(?:{_LABEL}해당 없음(?:[ \t]*{_HARNESS})?"
+    rf"|해당 없음[ \t]*{_HARNESS}){_EXPLAIN}.*$",
+    re.M,
+)
+
+
+def _architecture_problems(body: str) -> list[str]:
+    location = LOCATION.search(body)
+    if not location:
+        return ["'## 아키텍처 위치' 절이 없다"]
+    # 에이전트 칸 판정이 먼저다. "해당 없음" 글자로 건너뛰면 템플릿 안내 문구나 다른 칸의
+    # "해당 없음"이 통과 경로가 된다 (리뷰 🔴 fail open). 에이전트 칸이 아니면 검사할 것이 없다
+    # 하네스 표시 줄은 그 줄의 agents 글자만 세지 않는다 (PR #32 리뷰 🟡 오탐). 표시가 절 전체를
+    # 덮으면 에이전트+하네스를 함께 바꾸는 SPEC이 통과한다 (후속 리뷰 🔴) → 그 줄만 지우고 나머지로
+    # 판정한다. 판정은 절 전체로 둔다 (층·칸을 나눠 쓴 SPEC을 놓치지 않게)
+    rest = NOT_APPLICABLE_LINE.sub("", location.group(1))
+    if not AGENT_CELL.search(rest):
+        return []
+    # 에이전트 칸은 평가 기준이 필수 (docs/ARCHITECTURE.md 칸별 필수 요건 중 기계로 볼 수 있는 것)
+    criteria = EVAL.search(body)
+    lines = criteria.group(1).splitlines() if criteria else []
+    filled = any(_has_value(ln) for ln in lines)
+    return [] if filled else ["에이전트 칸인데 '## 평가 기준'이 비어 있다"]
+
+
+def _has_value(line: str) -> bool:
+    """템플릿 자리(`{…}`)나 값 없는 `- 지표:`는 채운 것이 아니다."""
+    text = line.strip(" -*")
+    if not text or "{" in text:
+        return False
+    _, colon, value = text.partition(":") if ":" in text else text.partition("：")
+    return bool(value.strip()) if colon else True
 
 
 def problems(body: str) -> list[str]:
     if not body.strip():
         return ["SPEC 본문이 비어 있다"]
+    return _architecture_problems(body) + _question_problems(body)
+
+
+def _question_problems(body: str) -> list[str]:
     section = QUESTIONS.search(body)
     if not section:
         return []
@@ -47,7 +99,7 @@ def main() -> int:
     )
     found = problems(body)
     for p in found:
-        print(f"SPEC 형식: {p} (spec 스킬 CI 모드 — 질문마다 제안을 쓴다)")
+        print(f"SPEC 형식: {p} (spec 스킬 CI 모드 — 아키텍처 위치, 질문마다 제안)")
     return 1 if found else 0
 
 
