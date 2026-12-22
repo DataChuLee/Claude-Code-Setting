@@ -8,7 +8,7 @@
 ## 무엇을 만들 것인가
 
 - Python 3.11 프로젝트에 선택 의존성 `qa`로 Playwright를 제공한다. 기본 개발 검사에는 브라우저 설치를 강제하지 않는다.
-- `python -m qa_evidence <scenario.json> --output <새 폴더>`로 촬영한다. 실행 시점에 승인된 주소와 동작만 수행한다.
+- `python -m qa_evidence <scenario.json> --output <새 폴더>`로 촬영한다. 설정에 적은 주소와 동작만 수행한다. **도구는 주소를 제한하지 않는다**: 내부망을 포함해 인증 정보가 없는 모든 http(s) 주소를 열고 리다이렉트도 따라간다. 실행하는 사람이 승인된 주소인지 확인한다 (2026-12-22 PR #37 리뷰로 실제 동작에 맞게 정정).
 - 설정에는 시나리오 제목, 촬영 버전, 화면 크기, 각 화면의 구분(before/after/error), 주소, 설명, 실행할 동작을 적는다.
 - 사용자가 입력한 서비스 버전·설명과 도구가 관찰한 브라우저 버전·촬영 시각·검사 결과는 기록에서 구분한다. 입력한 서비스 버전을 도구가 확인한 사실처럼 표현하지 않는다.
 - 첫 버전의 브라우저 동작: label로 입력, role/name으로 클릭, 새로고침, 지정 텍스트 표시 검증. 임의 JavaScript 실행과 인증 상태 파일 읽기는 지원하지 않는다.
@@ -73,3 +73,4 @@ Cloudflare 배포, LLM API를 통한 시각적 결함 판정, 모든 PR에 자�
 
 ## 결정
 - 코드는 층별 폴더가 아니라 `src/qa_evidence/`에 둔다. 서비스 코드가 아니라 `python -m qa_evidence`로 실행하는 독립 개발 도구라 api·services·clients 칸에 나눌 대상이 없다
+- 이 저장소를 복제해 새 프로젝트를 시작하면 이 도구와 `pyproject.toml`의 패키징 설정(`[build-system]`, `src` 패키지 탐색, 선택 의존성 `qa`)도 함께 간다. 필요 없으면 `src/qa_evidence/`, `specs/qa_evidence/`, `.claude/skills/qa-evidence/`, `docs/QA_EVIDENCE.md`, 관련 테스트와 설정을 지우고, `qa_evidence`와 `qa-evidence`로 검색해 남은 안내도 지운다
