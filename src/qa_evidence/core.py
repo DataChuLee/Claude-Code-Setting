@@ -2,11 +2,33 @@
 
 import html
 import json
+import re
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
+
+LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
+SENSITIVE_TYPES = {"password", "email"}
+MASK_SELECTOR = "input[type=password], input[type=email], [data-qa-evidence-masked]"
+# "비밀번호 보기"처럼 type이 바뀌어도 계속 가릴 수 있게 표시를 남긴다 (모든 프레임에서 실행됨)
+REMEMBER_SENSITIVE_INPUTS = """
+new MutationObserver((changes) => {
+  for (const { target, oldValue } of changes) {
+    if (/^(password|email)$/i.test(oldValue || '')) {
+      target.setAttribute('data-qa-evidence-masked', '');
+    }
+  }
+}).observe(document, {
+  subtree: true, attributes: true, attributeFilter: ['type'], attributeOldValue: true,
+});
+"""
+
+
+class HostNotAllowed(Exception):
+    """The page is on a host the operator did not approve."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +107,42 @@ def safe_url(value: str) -> str:
         return "확인 불가"
     host = parts.netloc.rsplit("@", 1)[-1]
     return urlunsplit((parts.scheme, host, parts.path, "", ""))
+
+
+def host_allowed(url: str, allowed_hosts: Collection[str]) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme not in {"http", "https"} or parts.hostname in allowed_hosts
+
+
+def require_allowed_host(url: str, allowed_hosts: Collection[str]) -> None:
+    if not host_allowed(url, allowed_hosts):
+        raise HostNotAllowed
+
+
+def settled_url(page: Any) -> str:
+    """A step can fail before the navigation that broke it is reflected in page.url."""
+    try:
+        page.locator("html").wait_for(state="attached")
+    except Exception:
+        pass  # 주소만 다시 읽으면 된다. 원래 실패는 호출한 쪽이 기록한다
+    return page.url
+
+
+def ready_element(
+    page: Any, locator: Any, state: str, allowed_hosts: Collection[str]
+) -> Any:
+    """Bind to the current document: a locator would act on whatever page comes next."""
+    for attempts_left in (2, 1, 0):
+        handle = locator.element_handle()
+        require_allowed_host(page.url, allowed_hosts)
+        try:
+            handle.wait_for_element_state(state)
+            break
+        except Exception as error:
+            # 요소가 다시 그려진 경우만 새로 찾는다. 시간 초과는 그대로 실패다
+            if type(error).__name__ == "TimeoutError" or not attempts_left:
+                raise
+    return handle
 
 
 def parse_scenario(value: object) -> Scenario:
@@ -191,15 +249,25 @@ def unavailable(capture: Capture, error: str) -> CaptureResult:
 
 
 def capture_page(
-    page: Any, capture: Capture, screenshot_path: Path, browser_version: str
+    page: Any,
+    capture: Capture,
+    screenshot_path: Path,
+    browser_version: str,
+    allowed_hosts: Collection[str] = LOOPBACK,
 ) -> CaptureResult:
     """Stop at the first failed step; never serialize input values or exception text."""
     if screenshot_path.exists():
         raise ValueError("기존 이미지를 덮어쓸 수 없습니다")
     result = unavailable(capture, "navigation_failed")
     result.browser_version = browser_version
+    filled_sensitive = []
     try:
+        require_allowed_host(capture.url, allowed_hosts)
+        page.add_init_script(REMEMBER_SENSITIVE_INPUTS)
         response = page.goto(capture.url, wait_until="domcontentloaded")
+    except HostNotAllowed:
+        result.error_kind = "host_not_allowed"
+        return result
     except Exception:
         return result
     result.execution, result.error_kind = "completed", None
@@ -209,10 +277,16 @@ def capture_page(
     else:
         for index, step in enumerate(capture.steps, 1):
             try:
+                require_allowed_host(page.url, allowed_hosts)
                 if step.action == "fill":
-                    page.get_by_label(step.label, exact=True).fill(step.value)
+                    field = page.get_by_label(step.label, exact=True)
+                    handle = ready_element(page, field, "editable", allowed_hosts)
+                    if (handle.get_attribute("type") or "").lower() in SENSITIVE_TYPES:
+                        filled_sensitive.append(field)
+                    handle.fill(step.value)
                 elif step.action == "click":
-                    page.get_by_role(step.role, name=step.name, exact=True).click()
+                    button = page.get_by_role(step.role, name=step.name, exact=True)
+                    ready_element(page, button, "enabled", allowed_hosts).click()
                 elif step.action == "reload":
                     response = page.reload(wait_until="domcontentloaded")
                     result.http_status = (
@@ -222,33 +296,52 @@ def capture_page(
                         result.error_kind = "http_error"
                         raise RuntimeError("HTTP response failed")
                 else:
-                    page.get_by_text(step.text, exact=True).wait_for(state="visible")
+                    matches = page.get_by_text(step.text, exact=True)
+                    matches.filter(visible=True).first.wait_for(state="visible")
+                    require_allowed_host(page.url, allowed_hosts)
                     result.completed_checks += 1
-            except Exception:
+            except Exception as error:
                 result.execution, result.failure_step = "failed", index
+                if isinstance(error, HostNotAllowed) or not host_allowed(
+                    settled_url(page), allowed_hosts
+                ):
+                    # 다른 호스트에서 난 실패는 기능 오류의 증거가 아니다
+                    result.error_kind = "host_not_allowed"
+                    break
                 result.error_kind = result.error_kind or (
                     "check_failed" if step.action == "expect_text" else "action_failed"
                 )
                 if step.action == "expect_text":
                     result.checks = "failed"
                 break
-    if result.execution == "completed" and result.completed_checks:
-        result.checks = "passed"
     result.actual_url = safe_url(page.url)
     try:
+        require_allowed_host(page.url, allowed_hosts)
         page.screenshot(
             path=str(screenshot_path),
             full_page=True,
-            mask=[page.locator("input[type=password], input[type=email]")],
+            mask=[
+                *(frame.locator(MASK_SELECTOR) for frame in page.frames),
+                *filled_sensitive,
+            ],
         )
+        require_allowed_host(page.url, allowed_hosts)
         if not screenshot_path.is_file() or not screenshot_path.read_bytes().startswith(
             b"\x89PNG\r\n\x1a\n"
         ):
             raise ValueError("PNG가 생성되지 않았습니다")
         result.screenshot = screenshot_path.name
         result.captured_at = datetime.now(timezone.utc).isoformat()
+    except HostNotAllowed:
+        screenshot_path.unlink(missing_ok=True)
+        result.actual_url = safe_url(page.url)
+        result.execution = "failed"
+        result.error_kind = result.error_kind or "host_not_allowed"
+        result.screenshot_error = "host_not_allowed"
     except Exception:
         result.screenshot_error = "capture_failed"
+    if result.completed_checks and result.checks == "not_run":
+        result.checks = "passed" if result.execution == "completed" else "incomplete"
     return result
 
 
@@ -278,28 +371,44 @@ def _md(value: str) -> str:
     return value
 
 
-def step_records(capture: Capture, result: CaptureResult) -> list[dict[str, Any]]:
-    """Keep reproducible actions and assertions, but exclude entered values."""
-    values = sorted(
-        {step.value for step in capture.steps if step.action == "fill" and step.value},
-        key=len,
-        reverse=True,
+def stopped_at_capture(result: CaptureResult) -> bool:
+    """Every step ran, but the page had left the allowed hosts before the image."""
+    return (
+        result.error_kind == result.screenshot_error == "host_not_allowed"
+        and result.failure_step is None
     )
 
-    def redact(text: str) -> str:
-        for value in values:
-            text = text.replace(value, "[입력값 제외]")
-        return text
 
+def step_records(capture: Capture, result: CaptureResult) -> list[dict[str, Any]]:
+    """Keep reproducible actions and assertions, but exclude entered values."""
+    values = {" ".join(s.value.split()) for s in capture.steps if s.action == "fill"}
+    patterns = []
+    for value in sorted(values - {""}, key=len, reverse=True):
+        pattern = r"\s+".join(re.escape(word) for word in value.split())
+        if len(value) <= 3:  # 짧은 값이 다른 영문 단어나 숫자를 깨지 않게
+            pattern = rf"(?<![A-Za-z0-9_]){pattern}(?![A-Za-z0-9_])"
+        patterns.append(pattern)
+    entered = re.compile("|".join(patterns), re.IGNORECASE) if patterns else None
+
+    def redact(text: str) -> str:
+        return entered.sub("[입력값 제외]", text) if entered else text
+
+    left_host = result.error_kind == "host_not_allowed"
     records = []
     for index, step in enumerate(capture.steps, 1):
-        executed = result.execution == "completed" or (
-            result.failure_step is not None and index < result.failure_step
+        executed = (
+            result.execution == "completed"
+            or stopped_at_capture(result)
+            or (result.failure_step is not None and index < result.failure_step)
         )
         status = (
             ("passed" if step.action == "expect_text" else "completed")
             if executed
-            else ("failed" if index == result.failure_step else "not_run")
+            else (
+                "failed"
+                if index == result.failure_step and not left_host
+                else "not_run"
+            )
         )
         target = (
             step.label
@@ -343,9 +452,12 @@ def render_report(scenario: Scenario, results: list[CaptureResult], kind: str) -
     checks = {
         "not_run": "기능 미검증",
         "passed": "정의된 기능 검사 통과",
+        "incomplete": "일부 검사 후 중단",
         "failed": "기능 검사 실패",
     }
     for result in selected:
+        capture = next(c for c in scenario.captures if c.phase == result.phase)
+        records = step_records(capture, result)
         lines.extend(
             [
                 f"**{labels[result.phase]}** — {_md(result.description)}",
@@ -363,14 +475,13 @@ def render_report(scenario: Scenario, results: list[CaptureResult], kind: str) -
             ]
         )
         if result.error_kind:
+            stage = "촬영" if records and stopped_at_capture(result) else "접속/시작"
             lines.extend(
                 [
-                    f"실패 단계: {result.failure_step or '접속/시작'} · 분류: {result.error_kind}",
+                    f"실패 단계: {result.failure_step or stage} · 분류: {result.error_kind}",
                     "",
                 ]
             )
-        capture = next(c for c in scenario.captures if c.phase == result.phase)
-        records = step_records(capture, result)
         if records:
             lines.extend(["재현 동작과 검사 (입력값 제외):", ""])
             for record in records:

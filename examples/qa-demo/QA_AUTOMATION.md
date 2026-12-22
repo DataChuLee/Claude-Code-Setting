@@ -13,7 +13,8 @@
 ## 구성과 결과 확인
 
 `.github/workflows/qa.yml`이 별도의 `qa / browser` 검사를 실행한다.
-검사는 브라우저 내부 저장소(localStorage) 데모의 기본 화면만 대상으로 한다.
+메모 검사는 브라우저 내부 저장소(localStorage) 데모의 기본 화면만 대상으로 한다.
+같은 job이 캡처 도구의 실제 Chromium 테스트(`python -m pytest -m browser tests`)도 실행한다.
 모든 PR에서 실행하며, 코드 변경과 무관한 경로 필터나 API 키는 사용하지 않는다.
 PR 병합 결과를 checkout하여 main과 합쳐진 상태를 검사한다.
 Ubuntu 24.04와 Playwright 1.58.0을 고정하여 브라우저 설치 호환성을 유지한다.
