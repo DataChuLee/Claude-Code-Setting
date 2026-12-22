@@ -33,7 +33,7 @@
 - 어느 폴더든 `.claude/**` (훅·설정·에이전트·스킬 — 지침도 코드다)
 - `.github/**` (워크플로·판정 스크립트·PR 템플릿)
 - `REVIEW.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/HARNESS_ARCHITECTURE.md`, `docs/LEARNING.md`, `docs/QA_EVIDENCE.md`
-- 의존성·빌드 파일(`requirements*.txt`, `setup.py`, `package.json`, lock 파일, `Dockerfile`, `Makefile` 등), `src/`·`tests/`·`examples/` 밖의 `*.py`. 전체 목록은 `risk_score.py`
+- 의존성·빌드 파일(`requirements*.txt`, `setup.py`, `package.json`, lock 파일, `Dockerfile`, `Makefile` 등), `src/`·`tests/`·`examples/` 밖의 `*.py`, `src/`·`tests/`에서 표준·외부 모듈 이름을 가리는 `*.py`. 전체 목록은 `risk_score.py`
 - 어느 폴더든 이 이름: `CLAUDE.md`, `AGENTS.md`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `setup.cfg`, `tox.ini`, `mypy.ini`, `ruff.toml`, `.mcp.json`
 
 ## 있었던 일 / History

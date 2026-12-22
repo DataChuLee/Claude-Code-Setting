@@ -9,7 +9,7 @@
 | 같은 이름의 체크 중 최근 것만 보기 | `.github/scripts/merge_gate.py` `ci_status()` |
 | 같은 커밋의 더 새 리뷰가 있으면 보류 | `.github/scripts/merge_gate.py` `_latest_review()`, `auto-merge.yml`의 `--review-run` |
 | CI 때문에 보류하면 PR 댓글 | `.github/workflows/auto-merge.yml` |
-| HIGH로 고정할 경로 | `.github/scripts/risk_score.py` `is_harness()`, `is_build()` |
+| HIGH로 고정할 경로 | `.github/scripts/risk_score.py` `is_harness()`, `shadows_module()`, `is_build()` |
 | 본문 수정 시 재리뷰, 지문용 PR 정보 저장 | `.github/workflows/claude-review.yml` |
 | CI가 만든 일반 PR을 draft로 | `.github/workflows/agent-build.yml` |
 | 일반 PR 생성, 머지된 브랜치 처리 | `.claude/skills/agent-ship/SKILL.md` |

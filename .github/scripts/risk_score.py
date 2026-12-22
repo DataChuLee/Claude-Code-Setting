@@ -29,7 +29,6 @@ HARNESS_FILES = {
     "docs/harness_architecture.md",
     "docs/learning.md",
     "docs/qa_evidence.md",
-    "examples/qa-demo/check_save.py",  # CI `browser` 체크의 판정 코드
 }
 # 어느 폴더에 있든: 에이전트에게 지시로 로드되거나, 테스트·린트·타입 검사를 끌 수 있는 파일
 HARNESS_NAMES = {
@@ -69,12 +68,38 @@ BUILD_NAMES = {
 }
 REQUIREMENTS = re.compile(r"requirements[^/]*\.txt")
 CODE_PREFIXES = ("src/", "tests/", "examples/")
+# shortcut: 외부 모듈은 이름을 나열한다. 새 의존성을 추가하면(pyproject.toml은 HIGH) 간접 의존성까지 여기도 넣는다
+REAL_MODULES = sys.stdlib_module_names | {
+    "_pytest",
+    "greenlet",
+    "iniconfig",
+    "packaging",
+    "playwright",
+    "pluggy",
+    "pyee",
+    "pygments",
+    "pytest",
+    "sitecustomize",  # 아무도 import하지 않아도 Python이 시작할 때 실행한다
+    "typing_extensions",
+    "usercustomize",
+    "yaml",
+}
 PRESENTATION = (".md", ".css", ".scss", ".svg")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 
 
 def grade(value: int) -> str:
     return "high" if value >= 70 else "medium" if value >= 25 else "low"
+
+
+def shadows_module(path: str) -> bool:
+    """`src/yaml.py`처럼 테스트가 import할 진짜 모듈을 가리나. 이 폴더들이 import 경로 맨 앞이다."""
+    top, *rest = path.split("/")
+    if top not in {"src", "tests"} or not rest or not path.endswith(".py"):
+        return False
+    # pytest는 tests/의 하위 폴더도 import 경로에 넣는다. src/는 바로 아래만
+    parts = rest if top == "tests" else rest[:1]
+    return not REAL_MODULES.isdisjoint(p.removesuffix(".py") for p in parts)
 
 
 def is_harness(path: str) -> bool:
@@ -86,6 +111,9 @@ def is_harness(path: str) -> bool:
         or name in HARNESS_NAMES
         # pytest.py·pytest/__main__.py는 `python -m pytest`가 진짜 도구 대신 실행한다
         or (path.endswith(".py") and not path.startswith(CODE_PREFIXES))
+        or shadows_module(path)
+        # CI `browser` 체크의 판정 코드와, 그것이 import하는 모듈을 가릴 수 있는 옆 파일
+        or (path.startswith("examples/qa-demo/") and path.endswith(".py"))
     )
 
 

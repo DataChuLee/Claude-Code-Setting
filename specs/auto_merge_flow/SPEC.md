@@ -28,7 +28,7 @@
 |---|---|
 | 에이전트 지침 | 어느 폴더든 `.claude/` 아래, `docs/LEARNING.md`, `docs/QA_EVIDENCE.md`, `docs/HARNESS_ARCHITECTURE.md` |
 | 외부 코드·빌드 (어느 폴더든) | `requirements*.txt`, `setup.py`, `package.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`, `Dockerfile`, `docker-compose.yml`, `Makefile`, `.pre-commit-config.yaml`, `.gitmodules` |
-| 검사 설정 | `.mypy.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `.gitignore`, `.gitattributes`, `src/`·`tests/`·`examples/` 밖의 `*.py`, `examples/qa-demo/check_save.py` |
+| 검사 설정 | `.mypy.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `.gitignore`, `.gitattributes`, `src/`·`tests/`·`examples/` 밖의 `*.py`, `src/`·`tests/`에서 표준·외부 모듈 이름을 가리는 `*.py`(`src/yaml.py`), `examples/qa-demo/`의 `*.py` |
 
 `src/` 아래 코드는 이름에 `test`·`docs`가 들어가도 동작 코드로 계산한다 (지금은 `src/auth/test_utils.py`가 LOW).
 
@@ -82,5 +82,7 @@
 ### 받아들이는 위험
 - LOW·MEDIUM은 `claude-review`가 결함을 놓치거나 PR 속 문장에 속으면 사람이 보지 않고 `main`에 들어간다. 큰 `src/` 변경도 MEDIUM이다. 되돌리기는 revert PR로 한다
 - 테스트를 지우거나 약하게 만든 PR과 `SPEC.md`만 바꾼 PR도 LOW다. HIGH로 고정하면 거의 모든 기능 PR을 사람이 머지해야 한다. PR 리뷰가 잡아야 하며, 검출력 평가에서 확인한다
+- CI는 PR의 코드를 실행하므로 `src/`나 `tests/`의 평범한 파일도 `os._exit(0)` 같은 코드로 검사를 통과한 것처럼 끝낼 수 있다. 경로로는 가려낼 수 없어 리뷰가 잡아야 한다. 가림 이름 목록도 알려진 것만 막는다(`src/yaml.pyc` 등은 MEDIUM)
+- 사람이 최신 리뷰 실행을 직접 취소하면 자동 머지는 알림 없이 멈춘다. 취소한 사람이 다시 실행한다
 - 멈춤 버튼은 완전한 잠금이 아니다. `gh pr ready`는 막지만, 에이전트가 PR을 닫고 새로 만드는 길은 남는다
 - 따로 통과한 두 PR이 합쳐져 `main`이 깨질 수 있다. 막으려면 사용자가 Ruleset에서 "Require branches to be up to date"를 켠다

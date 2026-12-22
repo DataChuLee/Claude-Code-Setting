@@ -12,6 +12,7 @@
 ## 리뷰 기록
 - 2026-12-22 코드 리뷰 1차 ❌: 🔴 `pytest.toml`·`pytest/__main__.py` 등으로 검사를 끄는 PR이 MEDIUM → HIGH로 고정. 🟡 옛 승인이 새 ❌를 앞지름, CI 실패 뒤 조용히 멈춤, 닫힌 PR을 다시 만듦, 본문 비교 기준, `src/`의 `.py` 외 코드 → 모두 수정
 - 2026-12-22 코드 리뷰 2차 ✅
+- 2026-12-22 PR #39 자동 리뷰 ❌: 🔴 `src/yaml.py`가 테스트의 진짜 모듈을 가려도 MEDIUM → 재현 후 HIGH로 고정(`tests/`도 같음. `src/pytest`·`src/ruff`는 도구를 가리지 못함). 재검토에서 나온 `tests/unit/yaml/__init__.py`, `src/sitecustomize.py`, `examples/qa-demo/`의 옆 파일도 HIGH로 고정. 🟡 테스트 삭제가 LOW인 것은 승인된 위험이라 검출력 평가에서 본다
 - 💡 미반영: CI를 기다리는 사이 새 커밋이 올라오면 이전 커밋에 대한 CI 보류 댓글이 달릴 수 있다 (새 커밋은 따로 판정되어 머지에는 영향 없음)
 - 💡 미반영: `Pipfile`, `requirements.in`, `compose.yaml`, `Dockerfile.prod` 등 다른 이름의 의존성 파일은 MEDIUM으로 남는다 (쓰기 시작할 때 추가)
 - 2026-12-22 설계 검토(구현 전): 🔴 5건 → SPEC에 반영 (옛 승인으로 머지, 취소 기록, 하위 폴더 `.claude/`, CI의 일반 PR, 머지된 브랜치)

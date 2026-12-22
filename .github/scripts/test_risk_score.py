@@ -130,6 +130,16 @@ def test_no_files_is_low_zero() -> None:
         "pytest.toml",
         ".pytest.toml",
         ".pytest.ini",
+        # src/·tests/는 pytest의 import 경로 맨 앞이라 같은 이름의 진짜 모듈을 가린다
+        "src/yaml.py",
+        "src/yaml/__init__.py",
+        "src/json.py",
+        "tests/yaml.py",
+        "tests/unit/subprocess.py",
+        "tests/unit/yaml/__init__.py",
+        "src/greenlet.py",
+        "src/sitecustomize.py",  # `pip install -e`가 src를 경로에 넣어 Python이 시작할 때 실행한다
+        "examples/qa-demo/argparse.py",  # check_save.py가 import하는 모듈을 가린다
         "examples/qa-demo/check_save.py",
     ],
 )
@@ -208,7 +218,10 @@ def test_main_reads_files_json_from_stdin(
         ("src/tests/config.yaml", 32),
         ("src/web/app.css", 8),
         ("tests/helpers/build.py", 8),  # 테스트·예제 폴더의 .py는 그대로
-        ("examples/qa-demo/server.py", 32),
+        ("examples/app/server.py", 32),
+        ("src/services/email.py", 32),  # 하위 폴더는 import 경로가 아니다
+        ("tests/test_json.py", 8),
+        ("tests/api/test_queue.py", 8),
     ],
 )
 def test_src_and_known_code_folders_keep_their_points(path: str, points: int) -> None:
