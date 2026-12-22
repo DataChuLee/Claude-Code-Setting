@@ -113,11 +113,79 @@ def test_no_files_is_low_zero() -> None:
         "mypy.ini",
         "ruff.toml",
         ".mcp.json",
+        # 에이전트 지침
+        "examples/app/.claude/settings.json",
+        "docs/LEARNING.md",
+        "docs/QA_EVIDENCE.md",
+        "docs/HARNESS_ARCHITECTURE.md",
+        # 검사 설정. 맨 위 *.py는 pythonpath에 있어 다른 모듈을 가릴 수 있다
+        ".mypy.ini",
+        ".gitignore",
+        ".gitattributes",
+        "yaml.py",
+        "test_root.py",
+        # `python -m pytest`가 진짜 도구 대신 실행하는 폴더 형태와, 검사를 끄는 다른 이름의 설정
+        "pytest/__main__.py",
+        "ruff/__main__.py",
+        "pytest.toml",
+        ".pytest.toml",
+        ".pytest.ini",
+        # src/·tests/는 pytest의 import 경로 맨 앞이라 같은 이름의 진짜 모듈을 가린다
+        "src/yaml.py",
+        "src/yaml/__init__.py",
+        "src/json.py",
+        "tests/yaml.py",
+        "tests/unit/subprocess.py",
+        "tests/unit/yaml/__init__.py",
+        "src/greenlet.py",
+        "src/sitecustomize.py",  # `pip install -e`가 src를 경로에 넣어 Python이 시작할 때 실행한다
+        "examples/qa-demo/argparse.py",  # check_save.py가 import하는 모듈을 가린다
+        "examples/qa-demo/check_save.py",
     ],
 )
 def test_harness_paths_are_high(path: str) -> None:
     r = risk_score.score([_f("docs/x.md"), _f(path)])
     assert r["grade"] == "high", r
+
+
+@pytest.mark.parametrize("folder", ["", "examples/app/"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "requirements.txt",
+        "requirements-dev.txt",
+        "setup.py",
+        "package.json",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "uv.lock",
+        "poetry.lock",
+        "Dockerfile",
+        "docker-compose.yml",
+        "Makefile",
+        ".pre-commit-config.yaml",
+        ".gitmodules",
+    ],
+)
+def test_dependency_and_build_files_are_high_in_any_folder(
+    folder: str, name: str
+) -> None:
+    assert risk_score.score([_f(folder + name)])["grade"] == "high"
+
+
+@pytest.mark.parametrize(
+    ("path", "score"),
+    [
+        ("docs/requirements_guide.md", 8),  # requirements*.txt가 아니다
+        ("src/app/main.py", 32),  # 맨 위의 *.py가 아니다
+        ("src/auth/test_utils.py", 72),
+        ("src/docs/loader.py", 32),
+        ("src/docs/guide.md", 8),  # src 아래라도 .py가 아니면 그대로
+    ],
+)
+def test_path_boundaries_keep_expected_score(path: str, score: int) -> None:
+    assert risk_score.score([_f(path)])["score"] == score
 
 
 def test_renamed_from_harness_path_is_high() -> None:
@@ -141,3 +209,20 @@ def test_main_reads_files_json_from_stdin(
     assert risk_score.main([]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["grade"] == "high" and out["signal"] == "red"
+
+
+@pytest.mark.parametrize(
+    ("path", "points"),
+    [
+        ("src/docs/app.js", 32),  # .py만이 아니라 src/의 모든 코드
+        ("src/tests/config.yaml", 32),
+        ("src/web/app.css", 8),
+        ("tests/helpers/build.py", 8),  # 테스트·예제 폴더의 .py는 그대로
+        ("examples/app/server.py", 32),
+        ("src/services/email.py", 32),  # 하위 폴더는 import 경로가 아니다
+        ("tests/test_json.py", 8),
+        ("tests/api/test_queue.py", 8),
+    ],
+)
+def test_src_and_known_code_folders_keep_their_points(path: str, points: int) -> None:
+    assert risk_score.score([_f(path)])["score"] == points

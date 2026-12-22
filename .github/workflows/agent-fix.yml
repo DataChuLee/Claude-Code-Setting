@@ -49,7 +49,7 @@ jobs:
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$ROUND_MARK 수정 라운드 $round/$MAX_ROUNDS 시작"
           echo "head=$head" >> "$GITHUB_OUTPUT"
       - name: draft로 되돌리기 — 에이전트 수정분은 사람이 다시 Ready를 눌러야 자동 머지 대상 (Phase 6)
-        # Ready는 사람이 본 커밋에 대한 승인이다. 그 뒤 에이전트가 push한 커밋이 auto-merge로 넘어가지 않게
+        # 수정하는 동안 이전 커밋이 머지되지 않고, 에이전트가 push한 커밋이 사람 확인 없이 auto-merge로 넘어가지 않게
         run: |
           info=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json id,isDraft)
           if [ "$(echo "$info" | jq -r .isDraft)" != "true" ]; then

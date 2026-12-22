@@ -2,7 +2,7 @@
 name: claude-review
 on:
   pull_request:
-    types: [opened, ready_for_review, synchronize]
+    types: [opened, ready_for_review, synchronize, edited]  # edited: 제목·본문·대상 브랜치가 바뀌면 의도를 다시 본다
   workflow_call:
     inputs:
       pr:
@@ -17,10 +17,6 @@ permissions:
   pull-requests: write
   id-token: write
 
-concurrency:
-  group: review-${{ inputs.pr || github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     # 사람의 push: 같은 저장소 PR + 소유자만 (fork PR에서 시크릿을 쓰지 않음)
@@ -28,6 +24,10 @@ jobs:
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.sender.login == github.repository_owner)
+    # job 수준: 건너뛸 실행(다른 사람의 이벤트)이 소유자의 리뷰를 취소하지 않게 (agent-fix와 같음)
+    concurrency:
+      group: review-${{ inputs.pr || github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -78,6 +78,8 @@ jobs:
           # 신호 파일은 이번 실행의 에이전트만 쓴다 (PR이 미리 넣어 둔 파일을 쓰지 않게)
           rm -f review-signal.json
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # 에이전트가 읽기 전의 제목·본문·대상 브랜치. 그 뒤에 바뀌면 merge_gate가 보류한다
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
       - name: 위험 등급 — 경로·규모로 계산 (모델 아님) → risk:* 라벨
         id: risk
         shell: bash  # -eo pipefail: 파일 목록 API가 실패하면 빈 목록(LOW)으로 라벨을 붙이지 않는다
@@ -140,7 +142,7 @@ jobs:
           fi
           env -u GH_TOKEN python "$RUNNER_TEMP/merge_gate.py" validate --signal review-signal.json \
             --head "$HEAD_SHA" --pr "$PR" --comments "$RUNNER_TEMP/comments.json" --after-id "$AFTER" \
-            --out "$RUNNER_TEMP/review-signal.json"
+            --pr-json "$RUNNER_TEMP/pr.json" --out "$RUNNER_TEMP/review-signal.json"
       - name: 리뷰 신호 보관 (auto-merge 워크플로가 받는다)
         if: steps.signal.outcome == 'success'  # 파일이 없으면(기본 브랜치에 merge_gate 없음) 올리지 않는다
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7

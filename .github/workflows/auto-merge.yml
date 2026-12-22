@@ -1,6 +1,7 @@
-# 자동 머지 (Phase 6, pr-review-lite 방식): 사람이 Ready를 누른 PR을 claude-review가 끝낸 뒤 판정한다.
+# 자동 머지 (Phase 6, pr-review-lite 방식): draft가 아닌 PR을 claude-review가 끝낸 뒤 판정한다.
+# 로컬에서 올린 PR은 처음부터 일반 PR이고, CI가 만든 PR은 사람이 Ready를 눌러야 대상이 된다.
 # 판정·머지는 기본 브랜치의 merge_gate.py가 한다 — PR head 코드는 checkout도 실행도 하지 않는다.
-# 조건: 같은 저장소 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · 필수 체크 check 포함 CI 통과
+# 조건: 같은 저장소 · 기본 브랜치 대상 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 리뷰한 제목·본문·대상 그대로 · 그 뒤 새 리뷰 없음 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · 필수 체크 check 포함 CI 통과
 name: auto-merge
 on:
   workflow_run:
@@ -11,7 +12,7 @@ permissions: {}
 
 jobs:
   merge:
-    # pull_request로 돈 리뷰만 (claude-review는 소유자가 Ready·push한 같은 저장소 PR에서만 돈다)
+    # pull_request로 돈 리뷰만 (claude-review는 소유자가 열거나 push하거나 고친 같은 저장소 PR에서만 돈다)
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
@@ -43,11 +44,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REVIEW_RUN: ${{ github.event.workflow_run.id }}/${{ github.event.workflow_run.run_attempt }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "$PR" ]; then echo "보류: 이 리뷰 실행에 연결된 PR이 없다"; exit 0; fi
           python .github/scripts/merge_gate.py gate --repo "$GITHUB_REPOSITORY" --pr "$PR" \
             --signal "$RUNNER_TEMP/signal/review-signal.json" --wait-minutes 20 --require check \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+            --review-run "$REVIEW_RUN" | tee "$RUNNER_TEMP/result.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          # CI를 다시 통과시켜도 판정은 저절로 다시 돌지 않는다 → 조용히 멈추지 않게 알린다
+          if grep -q '^보류: CI' "$RUNNER_TEMP/result.txt"; then
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "⏸️ CI가 통과하지 않아 자동 머지를 멈췄습니다. 새 커밋을 올리면 다시 판정합니다. 일시 오류였다면 CI를 다시 통과시킨 뒤 이 실행을 Re-run 하세요: $RUN"
+          fi
       - name: 실패 알림
         if: failure()
         env:

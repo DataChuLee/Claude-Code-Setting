@@ -175,12 +175,6 @@ def _check_gh(tokens: list[str], segment: str) -> str | None:
     # set·import·delete 모두 정의를 바꾼다. ls는 list의 공식 별칭
     if sub[:1] == ["alias"] and sub[1:2] not in (["list"], ["ls"]):
         return "gh alias 정의로 검사를 피할 수 없습니다"
-    is_create = sub in (["pr", "create"], ["pr", "new"])  # new는 create의 공식 별칭
-    if is_create and (
-        not {"--draft", "-d"} & set(tokens)
-        or any(t.startswith(("--draft=", "-d=")) for t in tokens)
-    ):
-        return "PR 은 draft 로만 만듭니다 (--draft). ready 전환과 머지는 사람이 합니다"
     if sub[:1] == ["secret"]:
         return "GitHub Secrets 는 사용자가 직접 등록합니다"
     if sub == ["repo", "edit"] or (
