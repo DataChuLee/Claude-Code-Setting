@@ -74,14 +74,13 @@ BLOCKED = [
     ("gh secret set OPENAI_API_KEY", "feature"),
     # 자동 머지
     ("gh pr merge 3 --squash", "feature"),
-    # push는 agent/* 브랜치만, PR은 draft만 (Phase 3)
+    # push는 agent/* 브랜치만 (Phase 3)
     ("git push origin feature-x", "agent/1-x"),
     ("git push", "feature"),
     ("git push origin agent/1-x:main", "agent/1-x"),
     ("git push origin agent/1-x:release", "agent/1-x"),
     ("git push origin --delete feature", "agent/1-x"),
-    ("gh pr create --title x --body-file b.md", "agent/1-x"),
-    # Phase 3 리뷰 지적: 모든 브랜치 push, gh 별칭, ready 전환, draft 값 뒤집기
+    # Phase 3 리뷰 지적: 모든 브랜치 push, gh 별칭, ready 전환
     ("git push --all origin", "agent/1-x"),
     ("git push origin main 2>&1", "agent/1-x"),
     # 따옴표 속 '>'는 셸 리다이렉트가 아니라 진짜 refspec (3차 리뷰 지적)
@@ -102,12 +101,9 @@ BLOCKED = [
     ("git push origin agent/1-x *>out.txt", "agent/1-x"),
     ("git push &> x origin main", "agent/1-x"),
     ("git push origin agent/1-x 2>&1 main", "agent/1-x"),  # &1은 파일이 아니다
-    ("gh pr new --title x", "agent/1-x"),
     ("gh pr ready 1", "agent/1-x"),
     ("gh alias set pc 'pr create'", "agent/1-x"),
-    ("gh pr create --draft --draft=false --title x", "agent/1-x"),
-    ('"C:\\Program Files\\GitHub CLI\\gh.exe" pr create --title x', "agent/1-x"),
-    # 후속 B: Phase 3 리뷰가 남긴 우회 (alias 정의·-d=false·gh api 머지·ready 전환)
+    # 후속 B: Phase 3 리뷰가 남긴 우회 (alias 정의·gh api 머지·ready 전환)
     # 후속 B 리뷰 1차 🔴: 여러 줄 GraphQL(줄 단위 segment 분리), 변수 PR 번호, 따옴표 이어 붙이기
     (
         "gh api graphql -f query='mutation {\n  mergePullRequest(input: {}) { clientMutationId }\n}'",
@@ -122,13 +118,10 @@ BLOCKED = [
     ),
     # 하위 명령 앞의 상속 플래그 (cobra 허용)
     ("gh pr -R o/r merge 1", "agent/1-x"),
-    ("gh pr --repo o/r create --title x", "agent/1-x"),
     ("gh pr --repo=o/r ready 1", "agent/1-x"),
     ("gh pr --help=false merge 1", "agent/1-x"),
     ("gh alias import aliases.yml", "agent/1-x"),
     ("gh alias delete pc", "agent/1-x"),
-    ("gh pr create -d=false --title x", "agent/1-x"),
-    ("gh pr create --draft -d=false --title x", "agent/1-x"),
     ("gh api -X PUT repos/o/r/pulls/1/merge", "agent/1-x"),
     ("gh api repos/o/r/pulls/12/merge --method PUT", "agent/1-x"),
     (
@@ -161,6 +154,9 @@ ALLOWED = [
     ("echo hello", "main"),
     ("python -m pytest", "main"),
     ("gh pr create --draft --title x", "agent/1-x"),
+    # 로컬 경로는 일반 PR을 만든다 (specs/auto_merge_flow)
+    ("gh pr create --title x", "agent/1-x"),
+    ("gh pr new --title x --body-file b.md", "agent/1-x"),
     (
         "gh pr create -d --base main --title x --body-file .claude/tmp/pr-body.md",
         "agent/1-x",

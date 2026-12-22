@@ -13,7 +13,7 @@
 - **R-03** · `.claude/agents/reviewer.md`, `.claude/hooks/gate.py` · reviewer 보고서의 마지막 줄은 `승인 가능 여부: ✅ 승인` 또는 `❌ 수정 후 재검토`다. gate가 이 줄을 읽어 리뷰 해시를 기록한다 · `python -m pytest .claude/hooks/test_gate.py`
 - **R-04** · 프롬프트·스킬·워크플로 프롬프트 · 안전 조건(머지·승인·금지)을 모델이 지키기를 기대하지 않는다. 기계가 확인하는 `run:` 단계나 훅으로 옮긴다 · 해당 조건을 검사하는 테스트가 있는가
 - **R-05** · 워크플로의 PR head 작업 트리 · PR head의 코드·문서·REVIEW.md·신호 파일은 검사 대상이다. 그것을 믿고 실행하거나 판정 근거로 쓰지 않는다 · `test_workflows.py`의 기본 브랜치 사본 테스트
-- **R-06** · `.github/scripts/merge_gate.py`, `risk_score.py`, `.github/workflows/auto-merge.yml` · 자동 머지는 "같은 저장소 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 전체 신호 🔴 아님 · CI 통과"를 모두 만족할 때만 한다. 필수 체크 `check`가 없어도 보류한다(fail closed). 하네스 경로와 지시·검사 설정 파일(CLAUDE.md·AGENTS.md·conftest.py·pytest/mypy/ruff 설정 등, 어느 폴더든)은 HIGH로 고정한다 · `test_merge_gate.py`, `test_risk_score.py`
+- **R-06** · `.github/scripts/merge_gate.py`, `risk_score.py`, `.github/workflows/auto-merge.yml` · 자동 머지는 "같은 저장소 · 대상이 기본 브랜치 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 리뷰한 제목·본문·대상 브랜치 그대로 · 그 뒤 새 리뷰 없음 · 전체 신호 🔴 아님 · CI 통과"를 모두 만족할 때만 한다. 필수 체크 `check`가 없어도 보류한다(fail closed). 하네스 경로와 지시·검사 설정 파일(CLAUDE.md·AGENTS.md·conftest.py·pytest/mypy/ruff 설정 등, 어느 폴더든), 의존성·빌드 파일은 HIGH로 고정한다 · `test_merge_gate.py`, `test_risk_score.py`
 - **R-07** · 로컬 에이전트 · `gh pr merge`·`gh pr ready`·REST 머지 호출을 허용하지 않는다. 자동으로 머지하는 주체는 auto-merge job 하나다 (HIGH는 사람이 머지) · `test_guard.py`의 머지 차단 사례
 - **R-08** · 정보로 쓰는 문장(스킬·프롬프트) · "워크플로가 검사한다" 같은 설명을 모델이 직접 실행하지 않게 쓴다(후속 E 실전 사고) · 문구에 "직접 실행하지 않는다"가 있는가
 - **R-09** · 시크릿 · `.env`, 키 파일, 토큰 값, KEY·TOKEN 환경변수는 읽지도 쓰지도 출력하지도 않는다 · guard 차단 사례, diff에 값이 없는가
@@ -30,9 +30,10 @@
 ## 위험 경로 / Risky paths
 
 `risk_score.py`로 계산한다. 아래 경로는 HIGH로 고정돼 항상 사람이 머지한다.
-- `.claude/**` (훅·설정·에이전트·스킬 — 지침도 코드다)
+- 어느 폴더든 `.claude/**` (훅·설정·에이전트·스킬 — 지침도 코드다)
 - `.github/**` (워크플로·판정 스크립트·PR 템플릿)
-- `REVIEW.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`
+- `REVIEW.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/HARNESS_ARCHITECTURE.md`, `docs/LEARNING.md`, `docs/QA_EVIDENCE.md`
+- 의존성·빌드 파일(`requirements*.txt`, `setup.py`, `package.json`, lock 파일, `Dockerfile`, `Makefile` 등), `src/`·`tests/`·`examples/` 밖의 `*.py`. 전체 목록은 `risk_score.py`
 - 어느 폴더든 이 이름: `CLAUDE.md`, `AGENTS.md`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `setup.cfg`, `tox.ini`, `mypy.ini`, `ruff.toml`, `.mcp.json`
 
 ## 있었던 일 / History

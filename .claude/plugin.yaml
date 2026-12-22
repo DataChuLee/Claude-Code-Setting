@@ -17,7 +17,7 @@ components:
     - skills/review
     - skills/doc
     - skills/commit
-    - skills/agent-ship       # push + draft PR
+    - skills/agent-ship       # push + PR (로컬은 일반, CI는 draft)
     - skills/github-writing   # 이슈·PR 글 작성 기준
     - skills/qa-evidence      # 화면 촬영·재현 증거
     - skills/scaffold

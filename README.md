@@ -23,7 +23,7 @@ AI-Native Development 하네스 템플릿 (Python).
 │   ├── review/               ← reviewer 에이전트로 리뷰 → TODO.md 기록
 │   ├── doc/                  ← docstring·README·API 문서
 │   ├── commit/               ← ruff + pytest + 로컬 커밋 (push 안 함)
-│   ├── agent-ship/           ← agent/* 브랜치 push → draft PR (Ready는 사람, 머지는 사람 또는 auto-merge)
+│   ├── agent-ship/           ← agent/* 브랜치 push → 일반 PR (LOW·MEDIUM은 auto-merge, HIGH는 사람이 머지)
 │   ├── github-writing/       ← 이슈 종류·PR 변경 규모에 맞는 설명, 표·증거 작성 기준
 │   ├── qa-evidence/          ← 웹 화면 촬영·기능 재현 증거와 GitHub 첨부 절차
 │   ├── scaffold/             ← 새 프로젝트 뼈대
@@ -48,7 +48,7 @@ rm -rf .git && git init
 "my-project 프로젝트 세팅해줘"        → scaffold
 "문서 검색 기능 만들어줘"             → tdd (SPEC 초안 → 승인 → 테스트 → 구현)
 "리뷰해줘" / "문서화해줘" / "커밋해줘" → review / doc / commit
-"PR 올려줘"                          → agent-ship (draft PR, 본문은 .github/pull_request_template.md)
+"PR 올려줘"                          → agent-ship (일반 PR, 본문은 .github/pull_request_template.md)
 ```
 
 ## 화면 캡처 증거
@@ -78,11 +78,16 @@ PR에 "@claude 반영해줘"  → draft로 되돌림 → 지적 반영 → push 
    - 같은 Ruleset(대상 main)에 **Require a pull request before merging**, **Block force pushes**, **Restrict deletions**도 켠다. guard 훅은 에이전트 셸 명령만 보므로, 코드 안의 subprocess로 하는 push는 이 규칙만 막는다
    - 트리거는 `sender == 저장소 소유자`로 묶여 있어 **개인 저장소 전제**다 (조직 저장소면 조건을 바꿔야 한다)
 
-머지 흐름: draft PR → 사람이 의도 확인 → **Ready for review** (ci·claude-review 실행) → auto-merge 판정 (Phase 6)
-- `merge_gate.py`가 머지한다: 같은 저장소 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · CI 통과. 하나라도 어긋나면 보류하고 이유를 job 요약에 남긴다
-- `.claude/`·`.github/`·`REVIEW.md`·`docs/PLAN.md`·`docs/ARCHITECTURE.md`, 그리고 어느 폴더든 `CLAUDE.md`·`AGENTS.md`·`conftest.py`·pytest/mypy/ruff 설정을 바꾼 PR은 HIGH로 고정 → 항상 사람이 머지
-- 처음부터 draft가 아닌 PR을 소유자가 직접 열면 그것을 Ready로 본다
-- Ready 이후 `@claude` 수정을 돌리면 agent-fix가 PR을 draft로 되돌린다. 수정분을 보고 다시 Ready
+머지 흐름 (전체 구조는 [하네스 아키텍처](docs/HARNESS_ARCHITECTURE.md)):
+- 로컬에서 올린 일반 PR → ci·claude-review → auto-merge 판정
+- 이슈 라벨로 만든 draft PR → 사람이 **Ready for review** → ci·claude-review → auto-merge 판정
+
+판정과 멈춤:
+- `merge_gate.py`가 머지한다: 같은 저장소 · draft 아님 · 지금 head의 검증된 리뷰 신호 · 리뷰한 제목·본문·대상 브랜치 그대로 · 그 뒤 새 리뷰 없음 · 대상이 기본 브랜치 · 전체 신호 🔴 아님(HIGH 위험은 🔴) · CI 통과. 하나라도 어긋나면 보류하고 이유를 job 요약에 남긴다
+- `.claude/`·`.github/`·`REVIEW.md`·`docs/PLAN.md`·`docs/ARCHITECTURE.md`, 그리고 어느 폴더든 `CLAUDE.md`·`AGENTS.md`·`conftest.py`·pytest/mypy/ruff 설정·의존성·빌드 파일을 바꾼 PR은 HIGH로 고정 → 항상 사람이 머지 (전체 목록은 `risk_score.py`)
+- CI가 일시 오류로 실패해 멈췄으면(PR에 댓글이 달린다) CI를 다시 통과시킨 뒤 그 auto-merge 실행을 Re-run 한다. 새 커밋을 올리면 저절로 다시 판정한다
+- 자동 머지를 멈추려면 PR을 draft로 바꾼다 (Convert to draft)
+- `@claude` 수정을 돌리면 agent-fix가 PR을 draft로 되돌린다. 수정분을 보고 다시 Ready
 - 저장소 설정(직접): Ruleset의 **Require a pull request before merging**에서 필요한 승인 수가 1 이상이면 `GITHUB_TOKEN` 머지가 막힌다(자동 머지를 쓰려면 0). 필수 체크 `check`는 위 5번대로 켜 둔다 — merge_gate도 `check`가 없으면 보류하지만 GitHub 쪽 마지막 방어선이다. `GITHUB_TOKEN`으로 한 머지는 main의 push 워크플로를 새로 시작하지 않는다
 
 ## 기능 문서와 코드 위치
@@ -102,7 +107,7 @@ src/           ← 층별 (api · services/agents · tools · db · clients · c
 | .py 저장 직후 | ruff | 즉시 Claude에게 오류 전달 |
 | 응답 종료 시 | pytest · ruff · mypy · `src/` 변경 시 `specs/<기능>/TODO.md` 갱신 | 2회까지 되돌려 고치게 함, 3번째엔 멈추고 사람 호출 (`/gate-reset`) |
 | 커밋 시 | reviewer가 본 코드 = 지금 코드 | 커밋 차단 |
-| push·PR 시 | 대상이 `agent/*` 브랜치, PR은 `--draft` | 차단 |
+| push·PR 시 | 대상이 `agent/*` 브랜치, 머지·Ready 전환은 불가 | 차단 |
 
 ## 안전장치
 

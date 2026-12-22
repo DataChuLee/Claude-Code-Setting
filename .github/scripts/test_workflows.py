@@ -5,6 +5,7 @@
 2. 공급망: 외부 action은 태그가 아니라 커밋 SHA로 고정한다 (태그는 옮겨질 수 있고, 이 job들은 쓰기 토큰·OAuth 토큰을 쥔다).
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -212,6 +213,14 @@ def test_contents_write_only_in_auto_merge_job_not_review_or_ci() -> None:
         assert all(p.get("contents") != "write" for p in perms), name
 
 
+def test_auto_merge_names_its_review_run_and_reports_ci_hold() -> None:
+    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
+    assert "workflow_run.id }}/${{ github.event.workflow_run.run_attempt }}" in text
+    assert '--review-run "$REVIEW_RUN"' in text
+    # CI 때문에 멈춘 LOW·MEDIUM은 보는 사람이 없다 → 댓글로 알린다
+    assert "보류: CI" in text
+
+
 def test_auto_merge_requires_ci_check() -> None:
     # 필수 체크가 없으면 통과로 보지 않는다 (리뷰 🔴 2)
     text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
@@ -253,6 +262,58 @@ def test_review_uses_base_review_md_and_fresh_signal() -> None:
     assert validate, "에이전트 뒤에 신호 검증 단계가 없다"
     upload = [s for s in after if "upload-artifact" in str(s.get("uses", ""))]
     assert upload and "steps.signal.outcome == 'success'" in str(upload[0].get("if"))
+
+
+def test_review_reruns_on_edit_and_outsiders_cannot_cancel_it() -> None:
+    doc = _doc("claude-review.yml")
+    types = doc[True]["pull_request"]["types"]  # YAML 1.1은 `on`을 True로 읽는다
+    assert set(types) == {"opened", "ready_for_review", "synchronize", "edited"}
+    # workflow 수준이면 if로 건너뛸 남의 이벤트도 그룹에 들어가 소유자의 리뷰를 취소한다
+    assert "concurrency" not in doc
+    job = doc["jobs"]["review"]
+    assert "concurrency" in job
+    assert "github.event.sender.login == github.repository_owner" in job["if"]
+
+
+def test_review_records_pr_content_before_agent_reads_it() -> None:
+    # 에이전트 뒤에 읽으면 리뷰 도중 바뀐 제목·본문이 '리뷰한 내용'으로 기록된다
+    steps = _doc("claude-review.yml")["jobs"]["review"]["steps"]
+    agent = next(i for i, s in enumerate(steps) if s.get("id") == "claude")
+    saves = [
+        i for i, s in enumerate(steps) if '> "$RUNNER_TEMP/pr.json"' in s.get("run", "")
+    ]
+    assert saves and max(saves) < agent
+    validate = next(s for s in steps if 'merge_gate.py" validate' in s.get("run", ""))
+    assert '--pr-json "$RUNNER_TEMP/pr.json"' in validate["run"]
+
+
+def test_agent_build_turns_normal_pr_into_draft() -> None:
+    steps = _doc("agent-build.yml")["jobs"]["build"]["steps"]
+    found = next(i for i, s in enumerate(steps) if s.get("id") == "pr")  # 에이전트 뒤
+    convert = [
+        i
+        for i, s in enumerate(steps)
+        if "convertPullRequestToDraft" in s.get("run", "")
+    ]
+    assert convert and convert[0] > found
+    # 에이전트가 PR을 만든 뒤 실패해도(max-turns 등) 바꾼다
+    assert re.search(r"always\(\)|!cancelled\(\)", str(steps[convert[0]].get("if")))
+    # 전환 실패도 사람에게 알린다
+    assert any("failure()" in str(s.get("if")) for s in steps[convert[0] + 1 :])
+
+
+def test_harness_architecture_names_only_existing_files() -> None:
+    repo = WORKFLOWS.parent.parent
+    text = (repo / "docs" / "HARNESS_ARCHITECTURE.md").read_text(encoding="utf-8")
+    rows = "\n".join(line for line in text.splitlines() if line.startswith("|"))
+    named = set(re.findall(r"`(\w[\w./-]*\.\w+)`", rows))
+    assert named  # 0이면 아래 검사가 아무것도 안 봄
+    existing: set[str] = set()
+    for _, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if d not in {".git", ".venv", "tmp"}]
+        existing.update(files)
+    missing = {n for n in named if n not in existing and not (repo / n).is_file()}
+    assert not missing
 
 
 def _piped_steps(name: str) -> list:
