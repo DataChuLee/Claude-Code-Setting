@@ -1,6 +1,6 @@
 ---
 name: commit
-description: "검사를 통과한 변경을 로컬에 커밋한다. 커밋 전 reviewer 리뷰가 필수(훅이 강제). push는 하지 않는다 (push와 PR은 ship 스킬 담당)."
+description: "검사를 통과한 변경을 로컬에 커밋한다. 커밋 전 reviewer 리뷰가 필수(훅이 강제). push는 하지 않는다 (push와 PR은 agent-ship 스킬 담당)."
 when_to_use: "'커밋해줘', '저장해줘', '변경사항 커밋', 작업 단위가 끝나 기록할 때. 예: '여기까지 커밋해줘'"
 argument-hint: "[커밋 메시지]"
 ---
@@ -21,5 +21,5 @@ argument-hint: "[커밋 메시지]"
 `feat|fix|refactor|test|docs|chore: 설명` — 예: `feat: 문서 검색 API 추가`
 
 ## 하지 않는 것
-- `git push` — push와 draft PR은 `ship` 스킬이 담당
+- `git push` — push와 draft PR은 `agent-ship` 스킬이 담당
 - `--no-verify` — 훅이 차단함

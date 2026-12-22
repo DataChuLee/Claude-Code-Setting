@@ -10,7 +10,7 @@ Playwright로 지정한 동작을 실행하고, 실제 PNG와 이슈·PR용 증�
 - `src/qa_evidence/__main__.py`: 선택 의존성 Playwright로 Chromium 실행, 새 출력 폴더 관리
 
 ## 결정
-- 게시 절차는 기존 `ship`과 `gh --attach`를 사용한다.
+- 게시 절차는 기존 `agent-ship`과 `gh --attach`를 사용한다.
 - 촬영·기능 검사·업로드 상태를 분리한다. 검사가 없으면 미검증이다.
 - JSON과 Markdown은 사용자 입력 설명과 도구 관찰값을 구분한다.
 - 출력과 실제 테스트 자료는 gitignore 대상 `tmp/`에 둔다.

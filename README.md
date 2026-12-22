@@ -23,7 +23,7 @@ AI-Native Development 하네스 템플릿 (Python).
 │   ├── review/               ← reviewer 에이전트로 리뷰 → TODO.md 기록
 │   ├── doc/                  ← docstring·README·API 문서
 │   ├── commit/               ← ruff + pytest + 로컬 커밋 (push 안 함)
-│   ├── ship/                 ← agent/* 브랜치 push → draft PR (Ready는 사람, 머지는 사람 또는 auto-merge)
+│   ├── agent-ship/           ← agent/* 브랜치 push → draft PR (Ready는 사람, 머지는 사람 또는 auto-merge)
 │   ├── github-writing/       ← 이슈 종류·PR 변경 규모에 맞는 설명, 표·증거 작성 기준
 │   ├── qa-evidence/          ← 웹 화면 촬영·기능 재현 증거와 GitHub 첨부 절차
 │   ├── scaffold/             ← 새 프로젝트 뼈대
@@ -48,7 +48,7 @@ rm -rf .git && git init
 "my-project 프로젝트 세팅해줘"        → scaffold
 "문서 검색 기능 만들어줘"             → tdd (SPEC 초안 → 승인 → 테스트 → 구현)
 "리뷰해줘" / "문서화해줘" / "커밋해줘" → review / doc / commit
-"PR 올려줘"                          → ship (draft PR, 본문은 .github/pull_request_template.md)
+"PR 올려줘"                          → agent-ship (draft PR, 본문은 .github/pull_request_template.md)
 ```
 
 ## 화면 캡처 증거

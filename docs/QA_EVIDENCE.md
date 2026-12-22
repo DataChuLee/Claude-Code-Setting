@@ -90,7 +90,7 @@ gh issue comment 42 --body-file tmp/evidence/run-01/issue-evidence.md --attach t
 gh pr comment 43 --body-file tmp/evidence/run-01/pr-evidence.md --attach tmp/evidence/run-01/before.png --attach tmp/evidence/run-01/after.png
 ```
 
-위 예시는 기존 본문을 덮어쓰지 않고 증거 댓글을 추가한다. 본문에 넣을 경우에는 기존 글을 먼저 읽고 합친 뒤 `gh issue/pr edit --body-file ... --attach ...`를 사용한다. 새 PR 생성은 기존 `ship` 절차를 따르며 `--draft`를 유지한다. 이슈는 `attachments.json`의 `issue`, PR은 `pr` 목록을 사용한다. `after`만 있는 자료를 오류 재현 증거처럼 올리지 않는다.
+위 예시는 기존 본문을 덮어쓰지 않고 증거 댓글을 추가한다. 본문에 넣을 경우에는 기존 글을 먼저 읽고 합친 뒤 `gh issue/pr edit --body-file ... --attach ...`를 사용한다. 새 PR 생성은 기존 `agent-ship` 절차를 따르며 `--draft`를 유지한다. 이슈는 `attachments.json`의 `issue`, PR은 `pr` 목록을 사용한다. `after`만 있는 자료를 오류 재현 증거처럼 올리지 않는다.
 
 Markdown의 `./before.png`는 본문 파일 폴더 기준이다. 본문을 다른 폴더로 옮기면 이미지 참조도 맞춘다. `--attach`를 함께 전달하면 GitHub CLI가 실제 첨부 URL로 치환한다. 첨부하지 않은 로컬 경로는 GitHub에서 볼 수 없다.
 
