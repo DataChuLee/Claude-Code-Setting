@@ -19,6 +19,7 @@
 - **R-09** · 시크릿 · `.env`, 키 파일, 토큰 값, KEY·TOKEN 환경변수는 읽지도 쓰지도 출력하지도 않는다 · guard 차단 사례, diff에 값이 없는가
 - **R-10** · `--allowedTools`를 쓰는 에이전트 프롬프트(`.github/workflows/*.yml`) · Bash 명령은 하나씩 단독으로 — 이은 명령 중 하나라도 허용 목록에 없으면 전체가 거부되고 에이전트는 성공으로 보고할 수 있다(Phase 6 실패 8) · `test_bash_allowlist_prompt_forbids_chained_commands`, 새 에이전트 스텝에 `결과 확인` 단계가 있는가
 - **R-11** · `src/`, `specs/<기능>/SPEC.md`, `docs/ARCHITECTURE.md` · 코드는 SPEC `## 아키텍처 위치`의 칸·실행 방식에 둔다. 의존 방향(api → services/agents → tools → db·clients)을 거꾸로 하지 않는다. 칸별 필수 요건(에이전트 → 평가 기준, 부작용 툴 → 사람 승인 등)을 지킨다. 지도는 기본 브랜치 판을 쓰고, 벗어나면 SPEC `## 결정`에 이유가 있어야 한다 · `spec_format.py`(위치 절·평가 기준), import 검사는 2회 발생 시
+- **R-12** · `specs/<기능>/SPEC.md`, `.claude/skills/spec/` · `## 요구사항 파악`(누가·문제·원하는 결과·용어)이 범위·설계 절보다 먼저 채워져 있고, 자료 없이 추측한 내용은 "확인 필요"로 표시돼 있다. 파악 확인 전에 구현 방식·LLM 여부를 정하지 않는다 (온톨로지 시험 실패) · `spec_format.py`(절 존재·채움), 내용의 질은 리뷰어
 
 ## 검사 / Checks
 

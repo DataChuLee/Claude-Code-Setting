@@ -1,4 +1,5 @@
-"""SPEC 댓글 형식 검사: `## 아키텍처 위치` 절(에이전트 칸이면 평가 기준 필수, Phase 7),
+"""SPEC 댓글 형식 검사: `## 요구사항 파악` 절(채워져 있어야 함, specs/spec_discovery),
+`## 아키텍처 위치` 절(에이전트 칸이면 평가 기준 필수, Phase 7),
 질문마다 `제안:`, 끝에 '제안대로 결정' 문구.
 
 build는 답 댓글을 읽지 않아 제안이 곧 기본 결정이다. 제안 없는 질문이 있으면 build가 멈춘다
@@ -17,6 +18,17 @@ ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s", re.M)
 PROPOSAL = re.compile(r"제안\s*[:：]")  # 질문 문장 속 우연한 "제안" 글자는 세지 않는다
 # Phase 7: 위치는 제목(##·###)이어야 한다. 본문 속 글자는 절로 세지 않는다 (없으면 실패 쪽으로)
 LOCATION = re.compile(r"^#{2,}\s*아키텍처 위치.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
+# 요구사항 파악: 상대의 문제·원하는 결과·용어를 구현 결정보다 먼저 적는다 (specs/spec_discovery)
+# 제목은 정확히 맞춘다: "### 요구사항 파악 결과는 아래" 같은 다른 절 속 제목은 절이 아니다 (리뷰 🔴).
+# 괄호 설명만 허용: `## 요구사항 파악 (누가·무엇을)`
+DISCOVERY = re.compile(
+    r"^#{2,}[ \t]*요구사항 파악[ \t]*(?:[(（][^\n]*)?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S
+)
+# 주석·코드블록 안의 글자는 절도 값도 아니다 (여러 줄 주석·값 자리 주석 — 리뷰 🔴)
+# 닫히지 않은 주석은 GitHub처럼 문서 끝까지 숨긴다. 코드블록은 ``` 와 ~~~ 둘 다 (2차 리뷰 🟡)
+HIDDEN = re.compile(
+    r"<!--.*?(?:-->|\Z)|^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.M | re.S
+)
 EVAL = re.compile(r"^#{2,}\s*평가 기준.*?$(.*?)(?=^#{1,}\s|\Z)", re.M | re.S)
 # 대소문자·한글 조사(agents에)에도 잡히게 영문자 경계만 본다 (리뷰 🟡)
 AGENT_CELL = re.compile(r"(?<![A-Za-z])agents?(?![A-Za-z])|에이전트", re.I)
@@ -34,6 +46,21 @@ NOT_APPLICABLE_LINE = re.compile(
     rf"|해당 없음[ \t]*{_HARNESS}){_EXPLAIN}.*$",
     re.M,
 )
+
+
+def _discovery_problems(body: str) -> list[str]:
+    """'## 요구사항 파악' 절이 제목으로 있고, 주석·코드블록을 뺀 뒤 값 있는 줄이 하나 이상이며,
+    '## 아키텍처 위치'보다 앞에 있는지 본다 (파악이 설계보다 먼저 — specs/spec_discovery)."""
+    visible = HIDDEN.sub("", body)
+    section = DISCOVERY.search(visible)
+    if not section:
+        return ["'## 요구사항 파악' 절이 없다"]
+    if not any(_has_value(ln) for ln in section.group(1).splitlines()):
+        return ["'## 요구사항 파악'이 비어 있다"]
+    location = LOCATION.search(visible)
+    if location and location.start() < section.start():
+        return ["'## 요구사항 파악'이 '## 아키텍처 위치'보다 뒤에 있다"]
+    return []
 
 
 def _architecture_problems(body: str) -> list[str]:
@@ -67,7 +94,11 @@ def _has_value(line: str) -> bool:
 def problems(body: str) -> list[str]:
     if not body.strip():
         return ["SPEC 본문이 비어 있다"]
-    return _architecture_problems(body) + _question_problems(body)
+    return (
+        _discovery_problems(body)
+        + _architecture_problems(body)
+        + _question_problems(body)
+    )
 
 
 def _question_problems(body: str) -> list[str]:
@@ -99,7 +130,9 @@ def main() -> int:
     )
     found = problems(body)
     for p in found:
-        print(f"SPEC 형식: {p} (spec 스킬 CI 모드 — 아키텍처 위치, 질문마다 제안)")
+        print(
+            f"SPEC 형식: {p} (spec 스킬 CI 모드 — 요구사항 파악, 아키텍처 위치, 질문마다 제안)"
+        )
     return 1 if found else 0
 
 
