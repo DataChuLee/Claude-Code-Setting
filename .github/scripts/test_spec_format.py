@@ -13,10 +13,16 @@ TAIL = "고친 SPEC이 다시 게시되지 않으면 모든 질문은 제안대�
 
 
 LOCATION = "## 아키텍처 위치\n- 층·칸: 백엔드 / services\n- 실행 방식: 온라인\n"
+DISCOVERY = "## 요구사항 파악\n- 누가, 무슨 문제로: 소유자가 검색이 느리다고 했다\n"
 
 
-def _spec(questions: str, tail: str = TAIL, location: str = LOCATION) -> str:
-    return f"<!-- agent-spec -->\n# x SPEC\n{location}\n## 인수조건\n- [ ] a\n\n## 질문 (답변 필요)\n{questions}\n\n{tail}\n"
+def _spec(
+    questions: str,
+    tail: str = TAIL,
+    location: str = LOCATION,
+    discovery: str = DISCOVERY,
+) -> str:
+    return f"<!-- agent-spec -->\n# x SPEC\n{discovery}\n{location}\n## 인수조건\n- [ ] a\n\n## 질문 (답변 필요)\n{questions}\n\n{tail}\n"
 
 
 def test_every_question_has_proposal_ok() -> None:
@@ -39,7 +45,7 @@ def test_missing_closing_line_is_reported() -> None:
 
 
 def test_no_question_section_is_ok() -> None:
-    body = f"<!-- agent-spec -->\n# x\n{LOCATION}\n## 인수조건\n- [ ] a\n"
+    body = f"<!-- agent-spec -->\n# x\n{DISCOVERY}\n{LOCATION}\n## 인수조건\n- [ ] a\n"
     assert spec_format.problems(body) == []
 
 
@@ -236,3 +242,90 @@ def test_main_exit_codes(monkeypatch, capsys) -> None:  # type: ignore[no-untype
     assert "질문 1" in capsys.readouterr().out
     monkeypatch.setattr(sys, "stdin", io.StringIO(_spec("1. 이름은? 제안: 그대로.")))
     assert spec_format.main() == 0
+
+
+# --- 요구사항 파악 (specs/spec_discovery — 파악 전에 구현 결정을 내리지 않게) ---
+
+NO_DISCOVERY = "'## 요구사항 파악' 절이 없다"
+EMPTY_DISCOVERY = "'## 요구사항 파악'이 비어 있다"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_missing_discovery_section_is_reported() -> None:
+    assert spec_format.problems(_spec("1. a? 제안: b.", discovery="")) == [NO_DISCOVERY]
+
+
+def test_discovery_in_body_text_is_not_a_section() -> None:
+    body = _spec("1. a? 제안: b.", discovery="요구사항 파악은 나중에 한다\n")
+    assert spec_format.problems(body) == [NO_DISCOVERY]
+
+
+def test_placeholder_or_empty_discovery_is_reported() -> None:
+    for discovery in (
+        "## 요구사항 파악\n- 누가, 무슨 문제로: {쓰는 사람, 지금 방식, 불편}\n",
+        "## 요구사항 파악\n- 누가, 무슨 문제로:\n- 원하는 결과:\n",
+        "## 요구사항 파악\n",
+    ):
+        found = spec_format.problems(_spec("1. a? 제안: b.", discovery=discovery))
+        assert found == [EMPTY_DISCOVERY], discovery
+
+
+def test_filled_discovery_passes_with_any_heading_level() -> None:
+    for discovery in (
+        DISCOVERY,
+        "### 요구사항 파악\n소유자가 검색이 느리다고 했다\n",
+        "## 요구사항 파악 (누가·무엇을)\n- 원하는 결과: 1초 안에 결과\n",
+    ):
+        assert spec_format.problems(_spec("1. a? 제안: b.", discovery=discovery)) == []
+
+
+def test_harness_spec_also_needs_discovery() -> None:
+    harness = "## 아키텍처 위치\n- 층·칸: 해당 없음 (하네스)\n"
+    body = _spec("1. a? 제안: b.", location=harness, discovery="")
+    assert spec_format.problems(body) == [NO_DISCOVERY]
+
+
+def test_template_fails_and_approved_spec_passes() -> None:
+    template = (ROOT / ".claude/templates/FEATURE_SPEC.md").read_text(encoding="utf-8")
+    assert EMPTY_DISCOVERY in spec_format.problems(template)
+    # 로컬 SPEC 파일에는 CI 댓글용 맺음 문구가 없다 → 파악 절과 아키텍처 절만 본다
+    spec = (ROOT / "specs/spec_discovery/SPEC.md").read_text(encoding="utf-8")
+    assert spec_format._discovery_problems(spec) == []
+    assert spec_format._architecture_problems(spec) == []
+
+
+def test_discovery_fail_open_paths_are_closed() -> None:
+    # 리뷰 🔴: 예외(주석 제외·제목 앞부분 일치)가 다른 줄의 위반을 덮지 않게 (LEARNING fail open)
+    empty = "## 요구사항 파악\n- 누가, 무슨 문제로:\n"
+    cases = {
+        "비슷한 제목": _spec("1. a? 제안: b.", discovery=empty)
+        + "## 무엇을\n### 요구사항 파악 결과는 아래\n추측 한 줄\n",
+        "여러 줄 주석": _spec(
+            "1. a? 제안: b.", discovery="## 요구사항 파악\n<!--\n안내만 있음\n-->\n"
+        ),
+        "닫히지 않은 주석": _spec("1. a? 제안: b.", discovery="").replace(
+            "## 아키텍처", "## 요구사항 파악\n<!-- 안내만\n## 아키텍처", 1
+        ),
+        "값 자리 주석": _spec(
+            "1. a? 제안: b.", discovery="## 요구사항 파악\n- 누가: <!-- 나중 -->\n"
+        ),
+    }
+    for name, body in cases.items():
+        assert spec_format.problems(body) == [EMPTY_DISCOVERY], name
+
+
+def test_discovery_inside_comment_or_code_block_is_not_a_section() -> None:
+    for discovery in (
+        "<!--\n## 요구사항 파악\n- 누가: 소유자\n-->\n",
+        "```\n## 요구사항 파악\n- 누가: 소유자\n```\n",
+        "~~~\n## 요구사항 파악\n- 누가: 소유자\n~~~\n",
+    ):
+        found = spec_format.problems(_spec("1. a? 제안: b.", discovery=discovery))
+        assert found == [NO_DISCOVERY], discovery
+
+
+def test_discovery_must_come_before_location() -> None:
+    body = _spec("1. a? 제안: b.", discovery="") + DISCOVERY
+    assert spec_format.problems(body) == [
+        "'## 요구사항 파악'이 '## 아키텍처 위치'보다 뒤에 있다"
+    ]

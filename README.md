@@ -16,7 +16,7 @@ AI-Native Development 하네스 템플릿 (Python).
 │   ├── gate.py               ← 검증 게이트: Stop(재시도 2회)·ruff 즉시 피드백·리뷰 기록
 │   └── test_*.py             ← 훅 테스트 (python -m pytest 에 포함)
 ├── skills/                   ← 자연어로 자동 실행, /이름 으로도 호출 가능
-│   ├── spec/                 ← 요구사항·인수조건 → 사람 승인 (SDD)
+│   ├── spec/                 ← 요구사항 파악 → 확인 → 인수조건 → 사람 승인 (SDD)
 │   ├── tdd/                  ← Red → Green → Refactor
 │   ├── eval/                 ← LLM 기능: 평가셋·채점기 먼저 (Eval-Driven)
 │   ├── gate-reset/           ← 사람만 실행: 게이트 재시도 횟수 초기화
@@ -92,7 +92,7 @@ PR에 "@claude 반영해줘"  → draft로 되돌림 → 지적 반영 → push 
 
 ```
 specs/<기능>/
-├── SPEC.md    ← 요구사항·인수조건·아키텍처 위치 (사람이 승인)
+├── SPEC.md    ← 요구사항 파악·인수조건·아키텍처 위치 (사람이 승인)
 ├── DESIGN.md  ← 기능 지도 (CLAUDE.md가 아님 — 지침 파일은 위험 등급 HIGH 고정)
 └── TODO.md    ← 작업 체크리스트·리뷰 기록
 src/           ← 층별 (api · services/agents · tools · db · clients · core), 규칙은 docs/ARCHITECTURE.md
